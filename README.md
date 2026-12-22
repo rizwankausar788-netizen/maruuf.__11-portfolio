@@ -2,7 +2,8 @@
 
 Ye version **real backend** wala hai:
 
-- 🔐 Admin login email + password se hoga (Supabase Auth)
+- 🔐 Admin login email + password se hoga (Supabase Auth), aur login
+  button page par **hidden** hai — sirf `?admin=1` wale link se khulta hai
 - ✏️ Login karke text, background video, naye videos edit karo
 - ⚡ **Save dabate hi change sab visitors ko turant dikhega**
 - 👀 Bina login ke visitors sirf portfolio dekh sakte hain, edit nahi kar sakte
@@ -76,7 +77,10 @@ use hoga. Setup ek hi baar karna hai, lagbhag 10–15 minute.
 
 ## Step 6 — Test karo
 
-1. Apna Vercel link kholo → neeche-right **🔐 Admin Login** dabao.
+1. Apna Vercel link kholo aur uske end me `?admin=1` lagao — jaise
+   `cinematic-portfolio-live.vercel.app/?admin=1`. Admin login page par
+   dikhta nahi hai; ye hidden link hi login kholega. (Ya page par naam par
+   5 baar tap karo, ya computer par Ctrl+Shift+A dabao.)
 2. Admin email + password se login karo → **✏️ Edit** panel khulega.
 3. Naam ya title badal ke **💾 Save karo** dabao.
 4. Wahi link dusre phone ya Incognito window me kholo — naya text turant

@@ -97,7 +97,8 @@
   </div>
 </section>
 
-<button id="editBtn" type="button">🔐 Admin Login</button>
+<!-- Admin login hidden hai: site ke link ke end me ?admin=1 lagao, ya naam par 5 baar tap karo -->
+<button id="editBtn" type="button" style="display:none">🔐 Admin Login</button>
 
 <div id="loginOverlay" hidden>
   <div id="loginBox">
@@ -383,17 +384,16 @@ async function uploadVideo(file, folder) {
   return (pub.data && pub.data.publicUrl) || '';
 }
 
+let adminMode = new URLSearchParams(window.location.search).get('admin') === '1' ||
+                window.location.hash === '#admin';
 function refreshEditBtn() {
-  document.getElementById('editBtn').textContent =
-    isAdmin(sessionUser) ? '✏️ Edit' : '🔐 Admin Login';
+  const btn = document.getElementById('editBtn');
+  btn.style.display = (adminMode || isAdmin(sessionUser)) ? '' : 'none';
+  btn.textContent = isAdmin(sessionUser) ? '✏️ Edit' : '🔐 Admin Login';
 }
-function openEditor() {
-  fillEditor(current);
-  statusEl.textContent = '';
-  editor.hidden = false;
-}
-
-document.getElementById('editBtn').addEventListener('click', function() {
+function openAdminLogin() {
+  adminMode = true;
+  refreshEditBtn();
   if (isAdmin(sessionUser)) { openEditor(); return; }
   const err = document.getElementById('loginError');
   err.textContent = configReady() ? '' :
@@ -401,6 +401,27 @@ document.getElementById('editBtn').addEventListener('click', function() {
   document.getElementById('loginPass').value = '';
   document.getElementById('loginOverlay').hidden = false;
   document.getElementById('loginEmail').focus();
+}
+function openEditor() {
+  fillEditor(current);
+  statusEl.textContent = '';
+  editor.hidden = false;
+}
+
+document.getElementById('editBtn').addEventListener('click', openAdminLogin);
+/* Hidden admin entry: naam par 5 baar tap, ya Ctrl+Shift+A */
+let nameTapCount = 0, nameTapTimer = null;
+document.getElementById('editorName').addEventListener('click', function() {
+  nameTapCount++;
+  clearTimeout(nameTapTimer);
+  nameTapTimer = setTimeout(function() { nameTapCount = 0; }, 2500);
+  if (nameTapCount >= 5) { nameTapCount = 0; openAdminLogin(); }
+});
+document.addEventListener('keydown', function(ev) {
+  if (ev.ctrlKey && ev.shiftKey && (ev.key === 'A' || ev.key === 'a')) {
+    ev.preventDefault();
+    openAdminLogin();
+  }
 });
 document.getElementById('loginCancelBtn').addEventListener('click', function() {
   document.getElementById('loginOverlay').hidden = true;
@@ -442,6 +463,7 @@ document.getElementById('loginPass').addEventListener('keydown', function(ev) {
 document.getElementById('logoutBtn').addEventListener('click', async function() {
   if (db) await db.auth.signOut();
   sessionUser = null;
+  adminMode = false;
   editor.hidden = true;
   refreshEditBtn();
 });
@@ -520,6 +542,7 @@ if (configReady() && window.supabase && window.supabase.createClient) {
       sessionUser = null;
     }
     refreshEditBtn();
+    if (adminMode) openAdminLogin();
   });
   db.auth.onAuthStateChange(function(_event, session) {
     sessionUser = session ? session.user : null;
@@ -527,6 +550,7 @@ if (configReady() && window.supabase && window.supabase.createClient) {
   });
 }
 refreshEditBtn();
+if (adminMode && !db) openAdminLogin();
 </script>
 </body>
 </html>
