@@ -11,6 +11,13 @@
     tagline: 'Turning moments into cinema.',
     heroVideo: 'videos/hero.mp4',
     heroPoster: 'images/hero-poster.jpg',
+    marqueeItems: [
+      'Cinematic Montages',
+      'Vertical Reels',
+      'Lyric & Type Motion',
+      'Film Color Grade',
+      'Beat-Sync Rhythm'
+    ],
     workTitle: 'Selected Work',
     workCaption: 'Recent edits — tap any video to play with sound.',
     works: [
@@ -29,10 +36,45 @@
         vertical: true
       }
     ],
+    servicesTitle: 'Services',
+    servicesCaption: 'Edits that feel like films — paced for rhythm, retention, and unmistakable atmosphere.',
+    services: [
+      {
+        title: 'Cinematic Montages',
+        desc: 'Story-driven edits with rhythm, emotion and a cohesive film look cut cleanly to the beat.',
+        tag: '16:9 / 4K'
+      },
+      {
+        title: 'Vertical Reels',
+        desc: 'Scroll-stopping 9:16 edits crafted for Instagram Reels and YouTube Shorts with crisp pacing.',
+        tag: '9:16 Social'
+      },
+      {
+        title: 'Lyric & Text Animation',
+        desc: 'Expressive kinetic typography that breathes and hits alongside every snare and vocal cue.',
+        tag: 'Motion FX'
+      },
+      {
+        title: 'Grade & Transitions',
+        desc: 'Custom colour grading, match cuts and seamless transitions that unify every frame together.',
+        tag: 'Color & Flow'
+      }
+    ],
+    processSteps: [
+      { title: 'Cut & Rhythm', desc: 'Select strongest frames and shape pacing around musical transients.' },
+      { title: 'Motion & Type', desc: 'Layer kinetic lyrics, masked transitions, and subtle camera energy.' },
+      { title: 'Color Grade', desc: 'Balance skin tones and dial in a signature filmic palette.' },
+      { title: 'Sound & Master', desc: 'Polish risers, impacts, and export crisp masters for every screen.' }
+    ],
     contactTitle: "Let's Create Something Cinematic",
     contactCaption: 'Have a song, occasion or idea in mind? Send it over.',
     whatsapp: '',
-    instagram: ''
+    whatsappLabel: 'Hire Me on WhatsApp',
+    whatsappMessage: '',
+    instagram: '',
+    instagramLabel: 'Instagram',
+    contactEmail: '',
+    footerText: ''
   };
 
   const LUT_PRESETS = {
@@ -227,6 +269,133 @@
     });
   }
 
+  /* ===== Safe Link Builders (supports both links & numbers/usernames) ===== */
+  function buildWhatsAppUrl(raw, message) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    let url = '';
+    if (/^https?:\/\//i.test(val)) {
+      url = val;
+    } else if (/^(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i.test(val)) {
+      url = 'https://' + val;
+    } else {
+      const digits = val.replace(/[^0-9]/g, '');
+      if (!digits) return '';
+      url = 'https://wa.me/' + digits;
+    }
+    const msg = String(message || '').trim();
+    if (msg && url.indexOf('text=') === -1 && url.indexOf('chat.whatsapp.com') === -1) {
+      url += (url.indexOf('?') === -1 ? '?' : '&') + 'text=' + encodeURIComponent(msg);
+    }
+    return url;
+  }
+
+  function buildInstagramUrl(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (/^https?:\/\//i.test(val)) return val;
+    if (/^(www\.)?instagram\.com\//i.test(val)) return 'https://' + val;
+    const handle = val.replace(/^@+/, '').trim();
+    return handle ? 'https://instagram.com/' + handle : '';
+  }
+
+  function renderMarquee(items) {
+    const track = document.getElementById('marqueeTrack');
+    if (!track) return;
+    const list = Array.isArray(items) && items.length
+      ? items.map(function (s) { return String(s || '').trim(); }).filter(Boolean)
+      : DEFAULT_CONTENT.marqueeItems;
+    if (!list.length) return;
+    track.innerHTML = '';
+    for (let copy = 0; copy < 2; copy++) {
+      const grp = document.createElement('div');
+      grp.className = 'marquee-group';
+      list.forEach(function (phrase) {
+        const span = document.createElement('span');
+        span.className = 'marquee-item';
+        const parts = phrase.split(/\s+/);
+        if (parts.length > 1) {
+          const last = parts.pop();
+          span.appendChild(document.createTextNode(parts.join(' ') + ' '));
+          const em = document.createElement('em');
+          em.textContent = last;
+          span.appendChild(em);
+        } else {
+          span.textContent = phrase;
+        }
+        const sep = document.createElement('span');
+        sep.className = 'marquee-sep';
+        span.appendChild(sep);
+        grp.appendChild(span);
+      });
+      track.appendChild(grp);
+    }
+  }
+
+  function renderServices(services) {
+    const listEl = document.getElementById('servicesList');
+    if (!listEl) return;
+    const items = Array.isArray(services) && services.length ? services : DEFAULT_CONTENT.services;
+    listEl.innerHTML = '';
+    items.forEach(function (srv, idx) {
+      const row = document.createElement('article');
+      row.className = 'service-row' + (idx === 0 ? ' is-active' : '');
+      row.tabIndex = 0;
+      row.setAttribute('data-cursor', 'hover');
+
+      const num = document.createElement('span');
+      num.className = 'service-num';
+      num.textContent = String(idx + 1).padStart(2, '0');
+
+      const h3 = document.createElement('h3');
+      h3.textContent = srv.title || '';
+
+      const p = document.createElement('p');
+      p.className = 'service-desc';
+      p.textContent = srv.desc || '';
+
+      const tag = document.createElement('span');
+      tag.className = 'service-tag';
+      tag.textContent = srv.tag || 'Custom';
+
+      function activate() {
+        listEl.querySelectorAll('.service-row').forEach(function (r) {
+          r.classList.toggle('is-active', r === row);
+        });
+      }
+      row.addEventListener('pointerenter', activate);
+      row.addEventListener('click', activate);
+      row.addEventListener('focus', activate);
+
+      row.appendChild(num);
+      row.appendChild(h3);
+      row.appendChild(p);
+      row.appendChild(tag);
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderProcessSteps(steps) {
+    const el = document.getElementById('processSteps');
+    if (!el) return;
+    const list = Array.isArray(steps) && steps.length ? steps : DEFAULT_CONTENT.processSteps;
+    el.innerHTML = '';
+    list.forEach(function (st, idx) {
+      const box = document.createElement('div');
+      box.className = 'process-step';
+      const strong = document.createElement('strong');
+      strong.textContent = 'Phase ' + String(idx + 1).padStart(2, '0');
+      const h4 = document.createElement('h4');
+      h4.textContent = st.title || '';
+      const p = document.createElement('p');
+      p.textContent = st.desc || '';
+      box.appendChild(strong);
+      box.appendChild(h4);
+      box.appendChild(p);
+      el.appendChild(box);
+    });
+  }
+
   /* ===== Render Portfolio Content ===== */
   function render(cfg) {
     const cleanName = (cfg.name || 'Portfolio').trim();
@@ -241,6 +410,11 @@
     document.getElementById('contactTitle').textContent = cfg.contactTitle || '';
     document.getElementById('contactCaption').textContent = cfg.contactCaption || '';
 
+    const srvHeading = document.getElementById('servicesHeading');
+    const srvCaption = document.getElementById('servicesCaption');
+    if (srvHeading) srvHeading.textContent = cfg.servicesTitle || 'Services';
+    if (srvCaption) srvCaption.textContent = cfg.servicesCaption || '';
+
     const navBrand = document.getElementById('navBrandText');
     if (navBrand) navBrand.textContent = cleanName === '[His Name]' ? 'Portfolio' : displayBrand;
 
@@ -250,7 +424,8 @@
     const footerCredit = document.getElementById('footerCredit');
     if (footerCredit) {
       const year = new Date().getFullYear();
-      footerCredit.textContent = '© ' + year + ' ' + (cleanName === '[His Name]' ? 'Cinematic Portfolio' : displayBrand) + ' — Cut & Graded';
+      const tail = (cfg.footerText || '').trim() || 'Cut & Graded';
+      footerCredit.textContent = '© ' + year + ' ' + (cleanName === '[His Name]' ? 'Cinematic Portfolio' : displayBrand) + ' — ' + tail;
     }
 
     // Hero background video
@@ -271,30 +446,49 @@
       if (gMaster) gMaster.src = cfg.heroVideo;
     }
 
-    // Render Works Grid
+    // Render Dynamic Sections
+    renderMarquee(cfg.marqueeItems);
     renderWorks(cfg.works || []);
+    renderServices(cfg.services);
+    renderProcessSteps(cfg.processSteps);
 
-    // Contact links
+    // Contact links (accepts full URLs OR numbers/usernames)
     const wa = document.getElementById('whatsappBtn');
     const ig = document.getElementById('instagramBtn');
+    const em = document.getElementById('emailBtn');
     const emptyNote = document.getElementById('contactEmptyNote');
 
-    if (cfg.whatsapp) {
-      wa.href = 'https://wa.me/' + String(cfg.whatsapp).replace(/[^0-9]/g, '');
+    const waHref = buildWhatsAppUrl(cfg.whatsapp, cfg.whatsappMessage);
+    if (waHref) {
+      wa.href = waHref;
+      wa.textContent = (cfg.whatsappLabel || '').trim() || 'Hire Me on WhatsApp';
       wa.style.display = '';
     } else {
       wa.style.display = 'none';
     }
 
-    if (cfg.instagram) {
-      ig.href = 'https://instagram.com/' + String(cfg.instagram).replace('@', '');
+    const igHref = buildInstagramUrl(cfg.instagram);
+    if (igHref) {
+      ig.href = igHref;
+      ig.textContent = (cfg.instagramLabel || '').trim() || 'Instagram';
       ig.style.display = '';
     } else {
       ig.style.display = 'none';
     }
 
+    const emailVal = String(cfg.contactEmail || '').trim();
+    if (em) {
+      if (emailVal && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        em.href = 'mailto:' + emailVal;
+        em.textContent = emailVal;
+        em.style.display = '';
+      } else {
+        em.style.display = 'none';
+      }
+    }
+
     if (emptyNote) {
-      emptyNote.hidden = !!(cfg.whatsapp || cfg.instagram);
+      emptyNote.hidden = !!(waHref || igHref || emailVal);
     }
 
     initMagnetics();
@@ -850,7 +1044,10 @@
   function applyContent(content) {
     if (!content || typeof content !== 'object') return;
     current = Object.assign({}, DEFAULT_CONTENT, content, {
-      works: Array.isArray(content.works) ? content.works : DEFAULT_CONTENT.works
+      marqueeItems: Array.isArray(content.marqueeItems) ? content.marqueeItems : DEFAULT_CONTENT.marqueeItems,
+      works: Array.isArray(content.works) ? content.works : DEFAULT_CONTENT.works,
+      services: Array.isArray(content.services) ? content.services : DEFAULT_CONTENT.services,
+      processSteps: Array.isArray(content.processSteps) ? content.processSteps : DEFAULT_CONTENT.processSteps
     });
     render(current);
   }
@@ -877,47 +1074,141 @@
       .subscribe();
   }
 
-  /* ===== Admin Easy Edit Drawer ===== */
+  /* ===== Admin Easy Edit Studio CMS Drawer ===== */
   const editor = document.getElementById('editor');
   const statusEl = document.getElementById('editorStatus');
-  const fields = ['name', 'title', 'tagline', 'heroVideo', 'workTitle', 'workCaption', 'whatsapp', 'instagram'];
+  const fields = [
+    'name', 'title', 'tagline',
+    'heroVideo', 'heroPoster',
+    'workTitle', 'workCaption',
+    'servicesTitle', 'servicesCaption',
+    'contactTitle', 'contactCaption',
+    'whatsapp', 'whatsappLabel', 'whatsappMessage',
+    'instagram', 'instagramLabel',
+    'contactEmail', 'footerText'
+  ];
+
+  function setEditorStatus(msg, isError) {
+    if (!statusEl) return;
+    statusEl.classList.toggle('is-err', !!isError);
+    statusEl.textContent = msg || '';
+  }
+
+  function switchEditorTab(tabName) {
+    editor.querySelectorAll('.editor-tab').forEach(function (t) {
+      const active = t.dataset.tab === tabName;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    editor.querySelectorAll('.editor-panel').forEach(function (p) {
+      p.hidden = p.dataset.panel !== tabName;
+    });
+    const scrollBox = editor.querySelector('.editor-scroll');
+    if (scrollBox) scrollBox.scrollTop = 0;
+  }
+
+  function syncHeroPreview() {
+    const pv = document.getElementById('e_heroPreview');
+    if (!pv) return;
+    const vid = document.getElementById('e_heroVideo').value.trim();
+    const poster = document.getElementById('e_heroPoster').value.trim();
+    if (poster) pv.poster = poster;
+    if (vid && pv.getAttribute('src') !== vid) pv.src = vid;
+    pv.hidden = !vid && !poster;
+  }
+
+  function renumberWorkCards() {
+    document.querySelectorAll('#worksEditor .work-edit').forEach(function (card, idx) {
+      const b = card.querySelector('.row b');
+      if (b) b.textContent = 'Video / Reel ' + (idx + 1);
+    });
+  }
 
   function fillEditor(cfg) {
-    fields.forEach(function (f) { document.getElementById('e_' + f).value = cfg[f] || ''; });
-    const box = document.getElementById('worksEditor');
-    box.innerHTML = '';
-    (cfg.works || []).forEach(function (w, i) { box.appendChild(workEditorCard(w, i)); });
+    fields.forEach(function (f) {
+      const el = document.getElementById('e_' + f);
+      if (el) el.value = cfg[f] || '';
+    });
+
+    const marqueeEl = document.getElementById('e_marqueeText');
+    if (marqueeEl) {
+      marqueeEl.value = (Array.isArray(cfg.marqueeItems) ? cfg.marqueeItems : DEFAULT_CONTENT.marqueeItems).join(', ');
+    }
+
+    syncHeroPreview();
+
+    const worksBox = document.getElementById('worksEditor');
+    worksBox.innerHTML = '';
+    (cfg.works || []).forEach(function (w, i) { worksBox.appendChild(workEditorCard(w, i)); });
+
+    const servicesBox = document.getElementById('servicesEditor');
+    servicesBox.innerHTML = '';
+    (Array.isArray(cfg.services) && cfg.services.length ? cfg.services : DEFAULT_CONTENT.services)
+      .forEach(function (s, i) { servicesBox.appendChild(serviceEditorCard(s, i)); });
+
+    const processBox = document.getElementById('processEditor');
+    processBox.innerHTML = '';
+    (Array.isArray(cfg.processSteps) && cfg.processSteps.length ? cfg.processSteps : DEFAULT_CONTENT.processSteps)
+      .forEach(function (st, i) { processBox.appendChild(processEditorCard(st, i)); });
   }
 
   function workEditorCard(w, i) {
     const card = document.createElement('div');
     card.className = 'work-edit';
     card.innerHTML =
-      '<div class="row"><b>Video ' + (i + 1) + '</b>' +
-      '<button type="button" class="delWorkBtn">Delete</button></div>' +
-      '<label>Title</label><input type="text" class="w_title">' +
-      '<label>Caption</label><textarea class="w_caption"></textarea>' +
-      '<label>Video file upload karo</label><input type="file" class="w_file" accept="video/*">' +
-      '<label>Ya video ka link / path</label><input type="text" class="w_video" placeholder="videos/new-edit.mp4">' +
+      '<div class="row">' +
+        '<b>Video / Reel ' + (i + 1) + '</b>' +
+        '<div class="work-row-btns">' +
+          '<button type="button" class="icon-mini-btn moveUpBtn" title="Upar lao">↑</button>' +
+          '<button type="button" class="icon-mini-btn moveDownBtn" title="Neeche bhejo">↓</button>' +
+          '<button type="button" class="delWorkBtn">Delete</button>' +
+        '</div>' +
+      '</div>' +
+      '<label>Title</label><input type="text" class="w_title" placeholder="Jaise: Cinematic Wedding Reel">' +
+      '<label>Caption / Description</label><textarea class="w_caption" placeholder="Short description likho…"></textarea>' +
+      '<label>🎥 Video Upload karo</label><input type="file" class="w_file" accept="video/*">' +
+      '<label>Ya Video Link / Path</label><input type="text" class="w_video" placeholder="videos/new-edit.mp4">' +
+      '<label>🖼️ Cover Photo Upload karo (Optional)</label><input type="file" class="w_posterFile" accept="image/*">' +
+      '<label>Ya Cover Photo Link / Path</label><input type="text" class="w_poster" placeholder="images/reel-poster.jpg">' +
       '<label class="checkbox-row"><input type="checkbox" class="w_vertical"> Vertical reel (9:16) hai</label>';
 
     card.querySelector('.w_title').value = w.title || '';
     card.querySelector('.w_caption').value = w.caption || '';
     card.querySelector('.w_video').value = w.video || '';
+    card.querySelector('.w_poster').value = w.poster || '';
     card.querySelector('.w_vertical').checked = !!w.vertical;
-    card.dataset.poster = w.poster || '';
 
-    if (w.poster) {
-      const thumb = document.createElement('img');
-      thumb.src = w.poster;
-      thumb.alt = w.title || 'Preview';
-      thumb.className = 'work-edit-preview';
-      card.appendChild(thumb);
+    const thumb = document.createElement('img');
+    thumb.alt = w.title || 'Preview';
+    thumb.className = 'work-edit-preview';
+    thumb.hidden = !w.poster;
+    if (w.poster) thumb.src = w.poster;
+    card.appendChild(thumb);
+
+    function updateThumb() {
+      const p = card.querySelector('.w_poster').value.trim();
+      thumb.hidden = !p;
+      if (p) thumb.src = p;
     }
+
+    card.querySelector('.w_poster').addEventListener('input', updateThumb);
+
+    card.querySelector('.moveUpBtn').addEventListener('click', function () {
+      const prev = card.previousElementSibling;
+      if (prev) card.parentNode.insertBefore(card, prev);
+      renumberWorkCards();
+    });
+
+    card.querySelector('.moveDownBtn').addEventListener('click', function () {
+      const next = card.nextElementSibling;
+      if (next) card.parentNode.insertBefore(next, card);
+      renumberWorkCards();
+    });
 
     card.querySelector('.delWorkBtn').addEventListener('click', function () {
       card.remove();
-      statusEl.textContent = 'Video hata diya — sab ke liye hatane ke liye Save dabao.';
+      renumberWorkCards();
+      setEditorStatus('Video hata diya — sab ke liye hatane ke liye Save dabao.');
     });
 
     card.querySelector('.w_file').addEventListener('change', async function (ev) {
@@ -926,16 +1217,72 @@
       const url = await uploadVideo(file, 'works');
       if (url) {
         card.querySelector('.w_video').value = url;
-        statusEl.textContent = '✅ Video upload ho gaya. Ab Save dabao, sab ko turant dikhega.';
+        setEditorStatus('✅ Video upload ho gaya! Ab Save dabao, sab ko turant dikhega.');
+      }
+    });
+
+    card.querySelector('.w_posterFile').addEventListener('change', async function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const url = await uploadVideo(file, 'posters');
+      if (url) {
+        card.querySelector('.w_poster').value = url;
+        updateThumb();
+        setEditorStatus('✅ Cover photo upload ho gaya! Ab Save dabao.');
       }
     });
 
     return card;
   }
 
+  function serviceEditorCard(s, i) {
+    const card = document.createElement('div');
+    card.className = 'work-edit service-edit';
+    card.innerHTML =
+      '<div class="row"><b>Service ' + (i + 1) + '</b>' +
+      '<button type="button" class="delWorkBtn">Delete</button></div>' +
+      '<label>Service Name</label><input type="text" class="s_title">' +
+      '<label>Description</label><textarea class="s_desc"></textarea>' +
+      '<label>Short Tag (e.g. 9:16 Social)</label><input type="text" class="s_tag">';
+    card.querySelector('.s_title').value = s.title || '';
+    card.querySelector('.s_desc').value = s.desc || '';
+    card.querySelector('.s_tag').value = s.tag || '';
+    card.querySelector('.delWorkBtn').addEventListener('click', function () {
+      card.remove();
+      document.querySelectorAll('#servicesEditor .service-edit').forEach(function (c, idx) {
+        const b = c.querySelector('.row b');
+        if (b) b.textContent = 'Service ' + (idx + 1);
+      });
+      setEditorStatus('Service hata di — Save dabana mat bhoolna.');
+    });
+    return card;
+  }
+
+  function processEditorCard(st, i) {
+    const card = document.createElement('div');
+    card.className = 'work-edit process-edit';
+    card.innerHTML =
+      '<div class="row"><b>Phase ' + String(i + 1).padStart(2, '0') + '</b></div>' +
+      '<label>Step Title</label><input type="text" class="p_title">' +
+      '<label>Short Line</label><textarea class="p_desc"></textarea>';
+    card.querySelector('.p_title').value = st.title || '';
+    card.querySelector('.p_desc').value = st.desc || '';
+    return card;
+  }
+
   function collect() {
     const cfg = JSON.parse(JSON.stringify(current));
-    fields.forEach(function (f) { cfg[f] = document.getElementById('e_' + f).value.trim(); });
+    fields.forEach(function (f) {
+      const el = document.getElementById('e_' + f);
+      if (el) cfg[f] = el.value.trim();
+    });
+
+    const marqueeEl = document.getElementById('e_marqueeText');
+    if (marqueeEl) {
+      cfg.marqueeItems = marqueeEl.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      if (!cfg.marqueeItems.length) cfg.marqueeItems = DEFAULT_CONTENT.marqueeItems;
+    }
+
     cfg.works = Array.prototype.map.call(
       document.querySelectorAll('#worksEditor .work-edit'),
       function (card) {
@@ -943,33 +1290,56 @@
           title: card.querySelector('.w_title').value.trim(),
           caption: card.querySelector('.w_caption').value.trim(),
           video: card.querySelector('.w_video').value.trim(),
-          poster: card.dataset.poster || '',
+          poster: card.querySelector('.w_poster').value.trim(),
           vertical: card.querySelector('.w_vertical').checked
         };
       }
     ).filter(function (w) { return w.video; });
+
+    cfg.services = Array.prototype.map.call(
+      document.querySelectorAll('#servicesEditor .service-edit'),
+      function (card) {
+        return {
+          title: card.querySelector('.s_title').value.trim(),
+          desc: card.querySelector('.s_desc').value.trim(),
+          tag: card.querySelector('.s_tag').value.trim()
+        };
+      }
+    ).filter(function (s) { return s.title; });
+
+    cfg.processSteps = Array.prototype.map.call(
+      document.querySelectorAll('#processEditor .process-edit'),
+      function (card) {
+        return {
+          title: card.querySelector('.p_title').value.trim(),
+          desc: card.querySelector('.p_desc').value.trim()
+        };
+      }
+    ).filter(function (st) { return st.title; });
+
     return cfg;
   }
 
   async function uploadVideo(file, folder) {
     if (!db || !isAdmin(sessionUser)) {
-      statusEl.textContent = '⚠️ Pehle admin login karo, phir video upload hoga.';
+      setEditorStatus('⚠️ Pehle admin login karo, phir file upload hogi.', true);
       return '';
     }
     if (file.size > 50 * 1024 * 1024) {
-      statusEl.textContent = '⚠️ Ye video 50 MB se bada hai. Free plan me nahi jayega — pehle compress karke 10–20 MB ka banao.';
+      setEditorStatus('⚠️ Ye file 50 MB se badi hai. Free plan me nahi jayegi — pehle compress karo.', true);
       return '';
     }
     const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
     const path = folder + '/' + Date.now() + '-' + safeName;
-    statusEl.textContent = '⏳ Video upload ho raha hai… page band mat karo.';
+    const isImage = /^image\//.test(file.type || '');
+    setEditorStatus(isImage ? '⏳ Photo upload ho raha hai…' : '⏳ Video upload ho raha hai… page band mat karo.');
     const up = await db.storage.from(BUCKET).upload(path, file, {
       cacheControl: '3600',
-      contentType: file.type || 'video/mp4',
+      contentType: file.type || (isImage ? 'image/jpeg' : 'video/mp4'),
       upsert: false
     });
     if (up.error) {
-      statusEl.textContent = '❌ Upload fail: ' + up.error.message;
+      setEditorStatus('❌ Upload fail: ' + up.error.message, true);
       return '';
     }
     const pub = db.storage.from(BUCKET).getPublicUrl(path);
@@ -1218,13 +1588,35 @@
     refreshEditBtn();
   });
 
+  editor.querySelectorAll('.editor-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      switchEditorTab(tab.dataset.tab || 'hero');
+    });
+  });
+
+  document.getElementById('e_heroVideo').addEventListener('input', syncHeroPreview);
+  document.getElementById('e_heroPoster').addEventListener('input', syncHeroPreview);
+
   document.getElementById('addWorkBtn').addEventListener('click', function () {
     const box = document.getElementById('worksEditor');
-    box.appendChild(workEditorCard(
+    const card = workEditorCard(
       { title: 'Naye Video Ka Title', caption: 'Is video ke baare me ek line.', video: '', poster: '', vertical: true },
       box.children.length
-    ));
-    statusEl.textContent = 'Naya video add ho gaya — file upload karo, title/caption likho, phir Save dabao.';
+    );
+    box.appendChild(card);
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setEditorStatus('Naya video / reel add ho gaya — file upload karo, title/caption likho, phir Save dabao.');
+  });
+
+  document.getElementById('addServiceBtn').addEventListener('click', function () {
+    const box = document.getElementById('servicesEditor');
+    const card = serviceEditorCard(
+      { title: 'Nayi Service', desc: 'Short description likho.', tag: 'Custom' },
+      box.children.length
+    );
+    box.appendChild(card);
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setEditorStatus('Nayi service add ho gayi — Save dabana mat bhoolna.');
   });
 
   document.getElementById('e_heroFile').addEventListener('change', async function (ev) {
@@ -1233,18 +1625,60 @@
     const url = await uploadVideo(file, 'background');
     if (url) {
       document.getElementById('e_heroVideo').value = url;
-      statusEl.textContent = '✅ Background video upload ho gaya. Ab Save dabao, sab ko turant dikhega.';
+      syncHeroPreview();
+      setEditorStatus('✅ Background video upload ho gaya! Ab Save dabao, sab ko turant dikhega.');
     }
+  });
+
+  document.getElementById('e_heroPosterFile').addEventListener('change', async function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const url = await uploadVideo(file, 'posters');
+    if (url) {
+      document.getElementById('e_heroPoster').value = url;
+      syncHeroPreview();
+      setEditorStatus('✅ Background cover photo upload ho gaya! Ab Save dabao.');
+    }
+  });
+
+  document.getElementById('exportBackupBtn').addEventListener('click', function () {
+    const cfg = collect();
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'portfolio-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    setEditorStatus('📦 Backup JSON download ho gaya!');
+  });
+
+  document.getElementById('importBackupFile').addEventListener('change', function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+        fillEditor(Object.assign({}, DEFAULT_CONTENT, parsed));
+        switchEditorTab('hero');
+        setEditorStatus('⬆️ Backup load ho gaya! Live karne ke liye neeche Save dabao.');
+      } catch (_err) {
+        setEditorStatus('❌ Ye valid JSON backup file nahi hai.', true);
+      }
+      ev.target.value = '';
+    };
+    reader.readAsText(file);
   });
 
   document.getElementById('saveBtn').addEventListener('click', async function () {
     if (!db || !isAdmin(sessionUser)) {
-      statusEl.textContent = '⚠️ Pehle admin login karo.';
+      setEditorStatus('⚠️ Pehle admin login karo.', true);
       return;
     }
     const btn = document.getElementById('saveBtn');
     btn.disabled = true;
-    statusEl.textContent = '⏳ Save ho raha hai…';
+    setEditorStatus('⏳ Save ho raha hai…');
     const cfg = collect();
     const result = await db.from('portfolio_content').upsert({
       id: 1,
@@ -1253,31 +1687,35 @@
     }, { onConflict: 'id' });
     btn.disabled = false;
     if (result.error) {
-      statusEl.textContent = '❌ Save fail: ' + result.error.message +
-        '\nCheck karo: SQL setup me admin email sahi dala tha?';
+      setEditorStatus(
+        '❌ Save fail: ' + result.error.message +
+        '\nCheck karo: SQL setup me admin email sahi dala tha?',
+        true
+      );
       return;
     }
     applyContent(cfg);
-    statusEl.textContent = '✅ Save ho gaya! Ab ye change sab visitors ko turant dikhega.';
+    setEditorStatus('✅ Save ho gaya! Ab ye change sab visitors ko turant dikhega.');
     showToast('Changes saved live');
   });
 
   document.getElementById('resetBtn').addEventListener('click', function () {
     fillEditor(JSON.parse(JSON.stringify(DEFAULT_CONTENT)));
-    statusEl.textContent = '↩️ Original text aa gaya. Sab ke liye lagu karne ke liye Save dabao.';
+    switchEditorTab('hero');
+    setEditorStatus('↩️ Original text aa gaya. Sab ke liye lagu karne ke liye Save dabao.');
   });
 
   document.getElementById('changePasswordBtn').addEventListener('click', async function () {
     const pass = document.getElementById('newPassword').value;
-    if (!db || !isAdmin(sessionUser)) { statusEl.textContent = '⚠️ Pehle admin login karo.'; return; }
-    if (pass.length < 8) { statusEl.textContent = '⚠️ Naya password kam se kam 8 characters ka rakho.'; return; }
+    if (!db || !isAdmin(sessionUser)) { setEditorStatus('⚠️ Pehle admin login karo.', true); return; }
+    if (pass.length < 8) { setEditorStatus('⚠️ Naya password kam se kam 8 characters ka rakho.', true); return; }
     const result = await db.auth.updateUser({ password: pass });
     if (result.error) {
-      statusEl.textContent = '❌ Password change fail: ' + result.error.message;
+      setEditorStatus('❌ Password change fail: ' + result.error.message, true);
       return;
     }
     document.getElementById('newPassword').value = '';
-    statusEl.textContent = '🔑 Password badal gaya. Agli baar naye password se login karna.';
+    setEditorStatus('🔑 Password badal gaya. Agli baar naye password se login karna.');
   });
 
   /* ===== Boot Sequence ===== */

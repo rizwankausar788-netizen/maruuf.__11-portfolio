@@ -286,7 +286,7 @@
           <div class="section-kicker">Capabilities</div>
           <h2 class="section-title" id="servicesHeading">Services</h2>
         </div>
-        <p class="section-caption">Edits that feel like films — paced for rhythm, retention, and unmistakable atmosphere.</p>
+        <p class="section-caption" id="servicesCaption">Edits that feel like films — paced for rhythm, retention, and unmistakable atmosphere.</p>
       </div>
 
       <div class="services-list reveal reveal-delay-1" id="servicesList">
@@ -368,7 +368,7 @@
           </div>
         </div>
 
-        <div class="process-steps">
+        <div class="process-steps" id="processSteps">
           <div class="process-step">
             <strong>Phase 01</strong>
             <h4>Cut &amp; Rhythm</h4>
@@ -406,6 +406,9 @@
           </a>
           <a id="instagramBtn" class="btn btn-ghost magnetic" href="#" target="_blank" rel="noopener" data-cursor="hover">
             Instagram
+          </a>
+          <a id="emailBtn" class="btn btn-ghost magnetic" href="#" style="display:none" data-cursor="hover">
+            Email Me
           </a>
           <button type="button" class="btn btn-ghost magnetic" id="copyBriefBtn" data-cursor="hover">
             Copy Project Brief
@@ -477,55 +480,172 @@
     </div>
   </div>
 
-  <!-- Admin Easy Edit Drawer -->
-  <aside id="editor" hidden aria-label="Portfolio Editor">
-    <button id="closeEditor" type="button" aria-label="Close editor">&times;</button>
-    <h2>✏️ Easy Edit</h2>
-    <p class="note">✅ Real backend login ho gaya. <b>Save</b> dabate hi change database me save hoga aur <b>sab visitors ko turant dikhega</b> — page refresh karne par bhi, aur jo page khula hai waha bhi apne aap update hoga.</p>
+  <!-- Admin Easy Edit Studio CMS Drawer -->
+  <aside id="editor" hidden aria-label="Portfolio Studio Editor">
+    <div class="editor-head">
+      <div class="editor-head-row">
+        <div>
+          <h2>✏️ Easy Edit Studio</h2>
+          <p class="editor-subtitle">Code ki zaroorat nahi — jo badalna hai yahan badlo aur Save dabao.</p>
+        </div>
+        <button id="closeEditor" type="button" aria-label="Close editor">&times;</button>
+      </div>
 
-    <label for="e_name">Naam</label>
-    <input type="text" id="e_name">
-    <label for="e_title">Bada title</label>
-    <input type="text" id="e_title">
-    <label for="e_tagline">Title ke neeche wali line (tagline)</label>
-    <input type="text" id="e_tagline">
-
-    <label for="e_heroVideo">🎥 Background video</label>
-    <input type="text" id="e_heroVideo" placeholder="videos/hero.mp4">
-    <label for="e_heroFile">Naya background video upload karo</label>
-    <input type="file" id="e_heroFile" accept="video/*">
-    <p class="hint">Upload hote hi video backend storage me chala jayega aur upar uska link aa jayega. Phir Save dabao. Free plan me ek file zyada se zyada 50 MB; 10–20 MB se chhota video best rahega.</p>
-
-    <label for="e_workTitle">Work section ka title</label>
-    <input type="text" id="e_workTitle">
-    <label for="e_workCaption">Work section ka caption</label>
-    <input type="text" id="e_workCaption">
-
-    <label>🎞️ Videos</label>
-    <div id="worksEditor"></div>
-    <div class="editor-actions" style="margin-top:14px">
-      <button id="addWorkBtn" type="button">➕ Naya video add karo</button>
-    </div>
-    <p class="hint">Naya video add karke uski file upload karo, title/caption likho, reel (9:16) hai toh “Vertical reel” tick karo, phir Save dabao.</p>
-
-    <label for="e_whatsapp">WhatsApp number</label>
-    <input type="text" id="e_whatsapp" placeholder="919876543210">
-    <p class="hint">Country code ke saath, + ke bina. Khali chhoda toh button nahi dikhega.</p>
-    <label for="e_instagram">Instagram username</label>
-    <input type="text" id="e_instagram" placeholder="username">
-    <p class="hint">@ ke bina. Khali chhoda toh button nahi dikhega.</p>
-
-    <div class="editor-actions">
-      <button id="saveBtn" type="button">💾 Save karo — sab ko turant dikhega</button>
-      <button id="resetBtn" type="button" class="secondary">↩️ Original text wapas lao</button>
-      <button id="logoutBtn" type="button" class="secondary">🔒 Logout / Lock karo</button>
-      <p id="editorStatus"></p>
+      <div class="editor-tabs" role="tablist" aria-label="Editor sections">
+        <button type="button" class="editor-tab is-active" data-tab="hero" role="tab" aria-selected="true">Hero</button>
+        <button type="button" class="editor-tab" data-tab="works" role="tab" aria-selected="false">Videos &amp; Reels</button>
+        <button type="button" class="editor-tab" data-tab="services" role="tab" aria-selected="false">Services</button>
+        <button type="button" class="editor-tab" data-tab="contact" role="tab" aria-selected="false">WhatsApp &amp; Links</button>
+        <button type="button" class="editor-tab" data-tab="account" role="tab" aria-selected="false">Account</button>
+      </div>
     </div>
 
-    <label for="newPassword">🔑 Password badlo</label>
-    <input type="password" id="newPassword" placeholder="Naya password, kam se kam 8 characters" autocomplete="new-password">
-    <div class="editor-actions">
-      <button id="changePasswordBtn" type="button" class="secondary">🔑 Naya password save karo</button>
+    <div class="editor-scroll">
+      <!-- Tab 1: Hero & Media -->
+      <div class="editor-panel" data-panel="hero">
+        <p class="note">✅ Save dabate hi change database me save hoga aur <b>sab visitors ko turant dikhega</b>.</p>
+
+        <label for="e_name">Naam (Hero + Navbar + Footer)</label>
+        <input type="text" id="e_name" placeholder="Jaise: Maruuf">
+
+        <label for="e_title">Bada Title (Main Heading)</label>
+        <input type="text" id="e_title" placeholder="Video Editor">
+
+        <label for="e_tagline">Tagline (Title ke neeche wali line)</label>
+        <input type="text" id="e_tagline" placeholder="Turning moments into cinema.">
+
+        <div class="editor-divider"></div>
+
+        <label for="e_heroVideo">🎥 Background Video Link / Path</label>
+        <input type="text" id="e_heroVideo" placeholder="videos/hero.mp4">
+
+        <label for="e_heroFile">Naya Background Video Upload karo</label>
+        <input type="file" id="e_heroFile" accept="video/*">
+        <p class="hint">Upload hote hi upar link apne aap fill ho jayega. Free plan limit 50 MB (10–20 MB best rahega).</p>
+
+        <video id="e_heroPreview" class="hero-edit-preview" muted loop playsinline controls preload="metadata"></video>
+
+        <label for="e_heroPoster">Background Cover Photo (Optional)</label>
+        <input type="text" id="e_heroPoster" placeholder="images/hero-poster.jpg">
+        <label for="e_heroPosterFile">Cover Photo Upload karo</label>
+        <input type="file" id="e_heroPosterFile" accept="image/*">
+
+        <div class="editor-divider"></div>
+
+        <label for="e_marqueeText">Scrolling Ribbon Keywords (comma se alag karo)</label>
+        <textarea id="e_marqueeText" placeholder="Cinematic Montages, Vertical Reels, Lyric Motion, Color Grading"></textarea>
+        <p class="hint">Hero ke neeche chalne wali moving line ke shabd yahan se badlo.</p>
+      </div>
+
+      <!-- Tab 2: Videos & Reels -->
+      <div class="editor-panel" data-panel="works" hidden>
+        <label for="e_workTitle">Work Section Title</label>
+        <input type="text" id="e_workTitle" placeholder="Selected Work">
+
+        <label for="e_workCaption">Work Section Caption</label>
+        <input type="text" id="e_workCaption" placeholder="Recent edits — tap any video to play with sound.">
+
+        <div class="editor-divider"></div>
+
+        <label>🎞️ Videos &amp; Reels List</label>
+        <p class="hint">Naya reel ya video add karo, cover photo upload karo, ↑ ↓ se order badlo, phir neeche Save dabao.</p>
+        <div id="worksEditor"></div>
+
+        <div class="editor-actions" style="margin-top:16px; margin-bottom:8px;">
+          <button id="addWorkBtn" type="button">➕ Naya video / reel add karo</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Services & Process -->
+      <div class="editor-panel" data-panel="services" hidden>
+        <label for="e_servicesTitle">Services Section Title</label>
+        <input type="text" id="e_servicesTitle" placeholder="Services">
+
+        <label for="e_servicesCaption">Services Caption</label>
+        <textarea id="e_servicesCaption" placeholder="Edits that feel like films."></textarea>
+
+        <div class="editor-divider"></div>
+
+        <label>✨ Services List</label>
+        <div id="servicesEditor"></div>
+        <div class="editor-actions" style="margin-top:14px; margin-bottom:8px;">
+          <button id="addServiceBtn" type="button" class="secondary">➕ Nayi service add karo</button>
+        </div>
+
+        <div class="editor-divider"></div>
+
+        <label>🎬 Process Timeline (4 Steps)</label>
+        <div id="processEditor"></div>
+      </div>
+
+      <!-- Tab 4: Contact & Social Links -->
+      <div class="editor-panel" data-panel="contact" hidden>
+        <label for="e_contactTitle">Contact Section Title</label>
+        <input type="text" id="e_contactTitle" placeholder="Let's Create Something Cinematic">
+
+        <label for="e_contactCaption">Contact Caption</label>
+        <textarea id="e_contactCaption" placeholder="Have a song, occasion or idea in mind? Send it over."></textarea>
+
+        <div class="editor-divider"></div>
+
+        <label for="e_whatsapp">💬 WhatsApp Link YA Number</label>
+        <input type="text" id="e_whatsapp" placeholder="https://wa.me/919876543210  ya  919876543210">
+        <p class="hint">Poora WhatsApp link bhi chalega aur seedha number (country code ke saath) bhi. Khali chhoda toh button hide rahega.</p>
+
+        <label for="e_whatsappLabel">WhatsApp Button Text</label>
+        <input type="text" id="e_whatsappLabel" placeholder="Hire Me on WhatsApp">
+
+        <label for="e_whatsappMessage">WhatsApp Auto-Message (Optional)</label>
+        <input type="text" id="e_whatsappMessage" placeholder="Hi! Mujhe ek video edit karwana hai.">
+
+        <div class="editor-divider"></div>
+
+        <label for="e_instagram">📸 Instagram Link YA Username</label>
+        <input type="text" id="e_instagram" placeholder="https://instagram.com/maruuf.__11  ya  maruuf.__11">
+        <p class="hint">@ ke bina ya poora Instagram URL — dono kaam karenge. Khali chhoda toh button hide rahega.</p>
+
+        <label for="e_instagramLabel">Instagram Button Text</label>
+        <input type="text" id="e_instagramLabel" placeholder="Instagram">
+
+        <div class="editor-divider"></div>
+
+        <label for="e_contactEmail">📧 Business Email Button (Optional)</label>
+        <input type="email" id="e_contactEmail" placeholder="you@example.com">
+
+        <label for="e_footerText">Footer Credit Text (Optional)</label>
+        <input type="text" id="e_footerText" placeholder="Cut & Graded with passion">
+      </div>
+
+      <!-- Tab 5: Account & Backup -->
+      <div class="editor-panel" data-panel="account" hidden>
+        <label>🔐 Admin Password Badlo</label>
+        <input type="password" id="newPassword" placeholder="Naya password (kam se kam 8 characters)" autocomplete="new-password">
+        <div class="editor-actions" style="margin-top:12px; margin-bottom:20px;">
+          <button id="changePasswordBtn" type="button" class="secondary">🔑 Naya password save karo</button>
+        </div>
+
+        <div class="editor-divider"></div>
+
+        <label>📦 Site Backup (Safe JSON)</label>
+        <p class="hint">Poori website ke text aur video links ka backup download karke rakh sakte ho, ya kabhi restore kar sakte ho.</p>
+        <div class="editor-actions" style="margin-top:12px; margin-bottom:16px;">
+          <button id="exportBackupBtn" type="button" class="secondary">⬇️ Backup Download karo</button>
+          <label class="file-btn-label" for="importBackupFile">⬆️ Backup Restore karo (JSON file)</label>
+          <input type="file" id="importBackupFile" accept=".json,application/json" hidden>
+        </div>
+
+        <div class="editor-divider"></div>
+
+        <div class="editor-actions" style="margin-top:14px; margin-bottom:6px;">
+          <button id="resetBtn" type="button" class="secondary">↩️ Original text wapas lao</button>
+          <button id="logoutBtn" type="button" class="secondary">🔒 Logout / Lock karo</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="editor-footer">
+      <p id="editorStatus" role="status" aria-live="polite"></p>
+      <button id="saveBtn" type="button" class="editor-save-btn">💾 Save karo — sab ko turant dikhega</button>
     </div>
   </aside>
 

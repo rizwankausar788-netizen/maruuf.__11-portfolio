@@ -2450,36 +2450,113 @@ body.is-ready .hero-bottom {
   top: 0;
   right: 0;
   z-index: 145;
-  width: min(460px, 100vw);
+  width: min(520px, 100vw);
   height: 100dvh;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   background: var(--bg-glass-strong);
-  backdrop-filter: blur(22px);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   border-left: 1px solid var(--line-medium);
-  padding: 26px 24px 48px;
   font-family: var(--font-sans);
   font-size: 14px;
-  box-shadow: -28px 0 80px rgba(0, 0, 0, 0.65);
+  box-shadow: -28px 0 80px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
 }
 
 #editor[hidden] {
-  display: none;
+  display: none !important;
+}
+
+.editor-head {
+  flex-shrink: 0;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--line-subtle);
+  background: rgba(12, 11, 9, 0.85);
+}
+
+.editor-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
 #editor h2 {
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 400;
-  margin-bottom: 8px;
+  line-height: 1.05;
+  margin-bottom: 4px;
   color: var(--ink-primary);
+}
+
+.editor-subtitle {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.editor-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.editor-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-tab {
+  flex-shrink: 0;
+  border: 1px solid var(--line-subtle);
+  background: var(--bg-base);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-pill);
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  white-space: nowrap;
+}
+
+.editor-tab:hover {
+  color: var(--ink-primary);
+  border-color: var(--line-strong);
+}
+
+.editor-tab.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.editor-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px 26px;
+}
+
+.editor-panel[hidden] {
+  display: none !important;
+}
+
+.editor-divider {
+  height: 1px;
+  background: var(--line-subtle);
+  margin: 22px 0 8px;
 }
 
 #editor .note {
   color: var(--ink-secondary);
   line-height: 1.55;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
   font-size: 13px;
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-radius: var(--radius-md);
   background: rgba(213, 185, 125, 0.06);
   border: 1px solid var(--line-accent);
@@ -2487,11 +2564,11 @@ body.is-ready .hero-bottom {
 
 #editor label {
   display: block;
-  margin: 16px 0 6px;
+  margin: 15px 0 6px;
   color: var(--accent);
   font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -2516,7 +2593,7 @@ body.is-ready .hero-bottom {
 }
 
 #editor textarea {
-  min-height: 68px;
+  min-height: 66px;
   resize: vertical;
 }
 
@@ -2538,6 +2615,16 @@ body.is-ready .hero-bottom {
   line-height: 1.48;
 }
 
+.hero-edit-preview {
+  width: 100%;
+  max-height: 164px;
+  border-radius: var(--radius-sm);
+  background: #000;
+  margin-top: 10px;
+  border: 1px solid var(--line-subtle);
+  object-fit: cover;
+}
+
 .work-edit {
   border: 1px solid var(--line-subtle);
   background: rgba(7, 7, 6, 0.45);
@@ -2550,20 +2637,47 @@ body.is-ready .hero-bottom {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 6px;
 }
 
 .work-edit .row b {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-primary);
 }
 
+.work-row-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-mini-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line-medium);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.icon-mini-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+  background: var(--accent-soft);
+}
+
 .work-edit-preview {
   width: 100%;
-  height: 112px;
+  height: 120px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: #000;
@@ -2592,6 +2706,7 @@ body.is-ready .hero-bottom {
   letter-spacing: 0 !important;
   color: var(--ink-primary) !important;
   cursor: pointer;
+  margin-top: 14px !important;
 }
 
 .checkbox-row input[type="checkbox"] {
@@ -2600,22 +2715,82 @@ body.is-ready .hero-bottom {
   height: 16px;
 }
 
+.file-btn-label {
+  display: block !important;
+  text-align: center;
+  margin: 0 !important;
+  padding: 12px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-accent);
+  background: transparent;
+  color: var(--accent) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+  cursor: pointer;
+  transition: background 0.25s ease;
+}
+
+.file-btn-label:hover {
+  background: var(--accent-soft);
+}
+
 .editor-actions {
   display: grid;
   gap: 10px;
-  margin: 22px 0 28px;
+  margin: 18px 0 22px;
+}
+
+.editor-footer {
+  flex-shrink: 0;
+  padding: 12px 22px 18px;
+  border-top: 1px solid var(--line-medium);
+  background: rgba(11, 10, 9, 0.96);
+  display: grid;
+  gap: 8px;
+}
+
+.editor-save-btn {
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.25s ease, transform 0.25s var(--ease-snap), opacity 0.2s ease;
+}
+
+.editor-save-btn:hover {
+  background: var(--accent-bright);
+  transform: translateY(-1px);
+}
+
+.editor-save-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+  transform: none;
 }
 
 #editorStatus {
   color: var(--ok);
-  min-height: 20px;
-  line-height: 1.48;
+  min-height: 18px;
+  line-height: 1.4;
   white-space: pre-line;
-  font-size: 13px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+#editorStatus.is-err {
+  color: var(--danger);
 }
 
 #closeEditor {
-  float: right;
+  flex-shrink: 0;
   width: 38px;
   height: 38px;
   border-radius: 50%;
