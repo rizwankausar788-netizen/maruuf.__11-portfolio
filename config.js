@@ -18,7 +18,7 @@
       Sirf isi email se login karke edit ho sakega.
    ============================================================ */
 window.PORTFOLIO_CONFIG = {
-  SUPABASE_URL: "https://qiokrsujvblcajnciwzl.supabase.co/rest/v1/",
+  SUPABASE_URL: "https://qiokrsujvblcajnciwzl.supabase.co",
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_CPHOI8mMM1tFJ21SbBFwzQ_EKubR454",
   ADMIN_EMAIL: "rizwankausar788@gmail.com"
 };
