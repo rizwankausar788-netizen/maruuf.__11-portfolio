@@ -1,0 +1,1143 @@
+/* ============================================================
+   CINEMATIC PORTFOLIO — Dynamic Visual Engine & Supabase CMS
+   ============================================================ */
+(function () {
+  'use strict';
+
+  /* ===== Default Content (mirrors supabase-setup.sql schema) ===== */
+  const DEFAULT_CONTENT = {
+    name: '[His Name]',
+    title: 'Video Editor',
+    tagline: 'Turning moments into cinema.',
+    heroVideo: 'videos/hero.mp4',
+    heroPoster: 'images/hero-poster.jpg',
+    workTitle: 'Selected Work',
+    workCaption: 'Recent edits — tap any video to play with sound.',
+    works: [
+      {
+        title: 'Cinematic Montage',
+        caption: 'A fast-cut montage — posters, workshop frames and a comic-book collage, cut to the beat.',
+        video: 'videos/hero.mp4',
+        poster: 'images/hero-poster.jpg',
+        vertical: false
+      },
+      {
+        title: "I'm a STAR — Lyric Reel",
+        caption: 'Vertical lyric edit with animated text and a starry grade, made for reels.',
+        video: 'videos/star-reel.mp4',
+        poster: 'images/reel-poster.jpg',
+        vertical: true
+      }
+    ],
+    contactTitle: "Let's Create Something Cinematic",
+    contactCaption: 'Have a song, occasion or idea in mind? Send it over.',
+    whatsapp: '',
+    instagram: ''
+  };
+
+  const LUT_PRESETS = {
+    kodak: { label: 'Kodak 2383', contrast: '+22%', warmth: '+18' },
+    amber: { label: 'Golden Hour', contrast: '+26%', warmth: '+28' },
+    teal:  { label: 'Teal & Brass', contrast: '+28%', warmth: '-12' },
+    noir:  { label: 'Silver Noir', contrast: '+42%', warmth: 'MONO' }
+  };
+
+  const CFG = window.PORTFOLIO_CONFIG || {};
+  const BUCKET = 'portfolio-videos';
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  let current = JSON.parse(JSON.stringify(DEFAULT_CONTENT));
+  let db = null;
+  let sessionUser = null;
+  let activeFilter = 'all';
+  let lightboxIndex = 0;
+  let heroWasPausedBeforeLB = false;
+  let toastTimer = null;
+
+  /* ===== Utility Helpers ===== */
+  function formatTimecode(progress) {
+    const clamped = Math.max(0, Math.min(1, progress));
+    const totalFrames = Math.floor(clamped * 24 * 120); // 02:00 reel @ 24fps
+    const ff = String(totalFrames % 24).padStart(2, '0');
+    const totalSec = Math.floor(totalFrames / 24);
+    const ss = String(totalSec % 60).padStart(2, '0');
+    const mm = String(Math.floor(totalSec / 60) % 60).padStart(2, '0');
+    return '00:' + mm + ':' + ss + ':' + ff;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-shown');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('is-shown');
+    }, 2800);
+  }
+
+  function configReady() {
+    return (
+      CFG.SUPABASE_URL && CFG.SUPABASE_URL.indexOf('PASTE_') !== 0 &&
+      CFG.SUPABASE_PUBLISHABLE_KEY && CFG.SUPABASE_PUBLISHABLE_KEY.indexOf('PASTE_') !== 0 &&
+      CFG.ADMIN_EMAIL && CFG.ADMIN_EMAIL.indexOf('PASTE_') !== 0
+    );
+  }
+
+  function isAdmin(user) {
+    return (
+      !!user &&
+      !!user.email &&
+      user.email.toLowerCase() === String(CFG.ADMIN_EMAIL || '').trim().toLowerCase()
+    );
+  }
+
+  /* ===== Preloader Curtain ===== */
+  function runPreloader() {
+    const preloader = document.getElementById('preloader');
+    const fill = document.getElementById('preloaderFill');
+    const tc = document.getElementById('preloaderTc');
+
+    if (prefersReduced || !preloader) {
+      if (preloader) preloader.classList.add('is-done');
+      document.body.classList.add('is-ready');
+      return;
+    }
+
+    const start = performance.now();
+    const duration = 680;
+
+    function tick(now) {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      if (fill) fill.style.width = Math.round(eased * 100) + '%';
+      if (tc) tc.textContent = formatTimecode(eased * 0.2);
+
+      if (p < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        setTimeout(function () {
+          preloader.classList.add('is-done');
+          document.body.classList.add('is-ready');
+        }, 120);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ===== Custom Cinema Viewfinder Cursor ===== */
+  function initCursor() {
+    if (!finePointer || prefersReduced) return;
+    const dot = document.getElementById('cursorDot');
+    const ring = document.getElementById('cursorRing');
+    const label = document.getElementById('cursorLabel');
+    if (!dot || !ring) return;
+
+    let mouseX = window.innerWidth / 2;
+    let mouseY = window.innerHeight / 2;
+    let ringX = mouseX;
+    let ringY = mouseY;
+    let started = false;
+
+    window.addEventListener('pointermove', function (e) {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+      document.documentElement.style.setProperty('--mouse-x', mouseX + 'px');
+      document.documentElement.style.setProperty('--mouse-y', mouseY + 'px');
+      dot.style.transform = 'translate3d(' + mouseX + 'px,' + mouseY + 'px,0)';
+      if (!started) {
+        ringX = mouseX;
+        ringY = mouseY;
+        started = true;
+        document.body.classList.add('has-custom-cursor');
+      }
+    }, { passive: true });
+
+    document.addEventListener('pointerleave', function () {
+      document.body.classList.remove('has-custom-cursor');
+      started = false;
+    });
+
+    function animate() {
+      ringX += (mouseX - ringX) * 0.16;
+      ringY += (mouseY - ringY) * 0.16;
+      ring.style.transform = 'translate3d(' + ringX.toFixed(1) + 'px,' + ringY.toFixed(1) + 'px,0)';
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    document.addEventListener('pointerover', function (e) {
+      const target = e.target.closest('[data-cursor], a, button, input[type="range"]');
+      if (!target) return;
+      const mode = target.getAttribute('data-cursor');
+      if (mode === 'badge') {
+        const txt = target.getAttribute('data-cursor-label') || 'VIEW';
+        if (label) label.textContent = txt;
+        document.body.classList.add('cursor-badge');
+        document.body.classList.remove('cursor-hover');
+      } else {
+        document.body.classList.add('cursor-hover');
+        document.body.classList.remove('cursor-badge');
+      }
+    });
+
+    document.addEventListener('pointerout', function (e) {
+      const target = e.target.closest('[data-cursor], a, button, input[type="range"]');
+      if (!target) return;
+      const related = e.relatedTarget;
+      if (related && target.contains(related)) return;
+      document.body.classList.remove('cursor-badge', 'cursor-hover');
+    });
+  }
+
+  /* ===== Magnetic Buttons ===== */
+  function initMagnetics() {
+    if (!finePointer || prefersReduced) return;
+    document.querySelectorAll('.magnetic').forEach(function (el) {
+      if (el.dataset.magBound) return;
+      el.dataset.magBound = '1';
+      el.addEventListener('pointermove', function (e) {
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - (r.left + r.width / 2)) * 0.18;
+        const y = (e.clientY - (r.top + r.height / 2)) * 0.22;
+        el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+      });
+      el.addEventListener('pointerleave', function () {
+        el.style.transform = 'translate3d(0,0,0)';
+      });
+    });
+  }
+
+  /* ===== Card 3D Tilt & Spotlight Sheen ===== */
+  function attachCardMotion(card) {
+    if (!finePointer || prefersReduced) return;
+    card.addEventListener('pointermove', function (e) {
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      card.style.setProperty('--spot-x', (px * 100).toFixed(1) + '%');
+      card.style.setProperty('--spot-y', (py * 100).toFixed(1) + '%');
+      const rotX = (0.5 - py) * 5;
+      const rotY = (px - 0.5) * 6;
+      card.style.transform = 'perspective(1100px) rotateX(' + rotX.toFixed(2) + 'deg) rotateY(' + rotY.toFixed(2) + 'deg) translateY(-4px)';
+    });
+    card.addEventListener('pointerleave', function () {
+      card.style.transform = '';
+    });
+  }
+
+  /* ===== Render Portfolio Content ===== */
+  function render(cfg) {
+    const cleanName = (cfg.name || 'Portfolio').trim();
+    const displayBrand = cleanName.replace(/^\[|\]$/g, '') || 'Portfolio';
+    document.title = cleanName + ' — ' + (cfg.title || 'Video Editor');
+
+    document.getElementById('editorName').textContent = cfg.name || '';
+    document.getElementById('mainTitle').textContent = cfg.title || '';
+    document.getElementById('tagline').textContent = cfg.tagline || '';
+    document.getElementById('workTitle').textContent = cfg.workTitle || '';
+    document.getElementById('workCaption').textContent = cfg.workCaption || '';
+    document.getElementById('contactTitle').textContent = cfg.contactTitle || '';
+    document.getElementById('contactCaption').textContent = cfg.contactCaption || '';
+
+    const navBrand = document.getElementById('navBrandText');
+    if (navBrand) navBrand.textContent = cleanName === '[His Name]' ? 'Portfolio' : displayBrand;
+
+    const preTitle = document.getElementById('preloaderTitle');
+    if (preTitle) preTitle.textContent = cleanName === '[His Name]' ? 'Screening Room' : displayBrand;
+
+    const footerCredit = document.getElementById('footerCredit');
+    if (footerCredit) {
+      const year = new Date().getFullYear();
+      footerCredit.textContent = '© ' + year + ' ' + (cleanName === '[His Name]' ? 'Cinematic Portfolio' : displayBrand) + ' — Cut & Graded';
+    }
+
+    // Hero background video
+    const hero = document.getElementById('heroVideo');
+    if (cfg.heroVideo && hero.getAttribute('src') !== cfg.heroVideo) {
+      hero.src = cfg.heroVideo;
+    }
+    if (cfg.heroPoster) hero.poster = cfg.heroPoster;
+    if (hero.play && !document.getElementById('top').classList.contains('is-paused')) {
+      hero.play().catch(function () {});
+    }
+
+    // Update Color Lab video source if custom hero exists
+    const gRaw = document.getElementById('gradeVideoRaw');
+    const gMaster = document.getElementById('gradeVideoMaster');
+    if (cfg.heroVideo && gRaw && gRaw.getAttribute('src') !== cfg.heroVideo) {
+      gRaw.src = cfg.heroVideo;
+      if (gMaster) gMaster.src = cfg.heroVideo;
+    }
+
+    // Render Works Grid
+    renderWorks(cfg.works || []);
+
+    // Contact links
+    const wa = document.getElementById('whatsappBtn');
+    const ig = document.getElementById('instagramBtn');
+    const emptyNote = document.getElementById('contactEmptyNote');
+
+    if (cfg.whatsapp) {
+      wa.href = 'https://wa.me/' + String(cfg.whatsapp).replace(/[^0-9]/g, '');
+      wa.style.display = '';
+    } else {
+      wa.style.display = 'none';
+    }
+
+    if (cfg.instagram) {
+      ig.href = 'https://instagram.com/' + String(cfg.instagram).replace('@', '');
+      ig.style.display = '';
+    } else {
+      ig.style.display = 'none';
+    }
+
+    if (emptyNote) {
+      emptyNote.hidden = !!(cfg.whatsapp || cfg.instagram);
+    }
+
+    initMagnetics();
+  }
+
+  function renderWorks(works) {
+    const worksEl = document.getElementById('works');
+    worksEl.innerHTML = '';
+    worksEl.classList.toggle('has-many', works.length > 2);
+
+    const verticalCount = works.filter(function (w) { return !!w.vertical; }).length;
+    const landscapeCount = works.length - verticalCount;
+    const cAll = document.getElementById('countAll');
+    const cLand = document.getElementById('countLandscape');
+    const cVert = document.getElementById('countVertical');
+    if (cAll) cAll.textContent = works.length;
+    if (cLand) cLand.textContent = landscapeCount;
+    if (cVert) cVert.textContent = verticalCount;
+
+    if (!works.length) {
+      const empty = document.createElement('div');
+      empty.className = 'works-empty';
+      empty.textContent = 'No edits added yet. Open Admin Login to upload your first reel.';
+      worksEl.appendChild(empty);
+      updateFilterIndicator();
+      return;
+    }
+
+    works.forEach(function (w, idx) {
+      const card = document.createElement('article');
+      card.className = 'work-card reveal is-visible' + (w.vertical ? ' is-vertical' : '');
+      card.dataset.format = w.vertical ? 'vertical' : 'landscape';
+      card.dataset.index = String(idx);
+
+      const media = document.createElement('div');
+      media.className = 'work-media';
+      media.setAttribute('data-cursor', 'badge');
+      media.setAttribute('data-cursor-label', 'Watch');
+      media.setAttribute('role', 'button');
+      media.setAttribute('tabindex', '0');
+      media.setAttribute('aria-label', 'Play ' + (w.title || 'video') + ' in theater mode');
+
+      const video = document.createElement('video');
+      video.src = w.video;
+      if (w.poster) video.poster = w.poster;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+
+      const overlay = document.createElement('div');
+      overlay.className = 'work-overlay';
+      const topBadges = document.createElement('div');
+      topBadges.className = 'work-top-badges';
+      const indexBadge = document.createElement('span');
+      indexBadge.className = 'work-index';
+      indexBadge.textContent = String(idx + 1).padStart(2, '0');
+      const ratioBadge = document.createElement('span');
+      ratioBadge.className = 'work-ratio';
+      ratioBadge.textContent = w.vertical ? '9:16 REEL' : '16:9 FILM';
+      topBadges.appendChild(indexBadge);
+      topBadges.appendChild(ratioBadge);
+      overlay.appendChild(topBadges);
+
+      const playBadge = document.createElement('button');
+      playBadge.type = 'button';
+      playBadge.className = 'work-play-badge';
+      playBadge.setAttribute('aria-label', 'Open ' + (w.title || 'video') + ' in screening room');
+      playBadge.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>';
+
+      const progressBar = document.createElement('div');
+      progressBar.className = 'work-progress';
+      const progressFill = document.createElement('div');
+      progressFill.className = 'work-progress-fill';
+      progressBar.appendChild(progressFill);
+
+      video.addEventListener('timeupdate', function () {
+        if (!video.duration) return;
+        progressFill.style.width = ((video.currentTime / video.duration) * 100).toFixed(1) + '%';
+      });
+
+      // Smooth hover preview
+      card.addEventListener('pointerenter', function () {
+        if (!finePointer) return;
+        media.classList.add('is-playing');
+        video.play().catch(function () {});
+      });
+      card.addEventListener('pointerleave', function () {
+        if (!finePointer) return;
+        media.classList.remove('is-playing');
+        video.pause();
+      });
+
+      function openThis() {
+        openLightbox(idx);
+      }
+
+      media.addEventListener('click', openThis);
+      media.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openThis();
+        }
+      });
+
+      media.appendChild(video);
+      media.appendChild(overlay);
+      media.appendChild(playBadge);
+      media.appendChild(progressBar);
+
+      const body = document.createElement('div');
+      body.className = 'work-body';
+      const bodyTop = document.createElement('div');
+      bodyTop.className = 'work-body-top';
+
+      const h3 = document.createElement('h3');
+      h3.textContent = w.title || '';
+
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'work-expand-btn';
+      expandBtn.setAttribute('aria-label', 'Expand ' + (w.title || 'video'));
+      expandBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>';
+      expandBtn.addEventListener('click', openThis);
+
+      bodyTop.appendChild(h3);
+      bodyTop.appendChild(expandBtn);
+
+      const p = document.createElement('p');
+      p.textContent = w.caption || '';
+
+      const meta = document.createElement('div');
+      meta.className = 'work-footer-meta';
+      const formatLabel = document.createElement('span');
+      formatLabel.textContent = w.vertical ? 'Vertical Format · Sound On' : 'Widescreen Master · Sound On';
+      const watchBtn = document.createElement('button');
+      watchBtn.type = 'button';
+      watchBtn.className = 'work-watch-link';
+      watchBtn.textContent = 'Screen Now ↗';
+      watchBtn.addEventListener('click', openThis);
+      meta.appendChild(formatLabel);
+      meta.appendChild(watchBtn);
+
+      body.appendChild(bodyTop);
+      body.appendChild(p);
+      body.appendChild(meta);
+
+      card.appendChild(media);
+      card.appendChild(body);
+      attachCardMotion(card);
+      worksEl.appendChild(card);
+    });
+
+    applyFilter(activeFilter);
+  }
+
+  /* ===== Work Format Filter Tabs with Sliding Pill ===== */
+  function updateFilterIndicator() {
+    const activeBtn = document.querySelector('#filterTabs .filter-btn.is-active');
+    const indicator = document.getElementById('filterIndicator');
+    if (!activeBtn || !indicator) return;
+    indicator.style.width = activeBtn.offsetWidth + 'px';
+    indicator.style.transform = 'translateX(' + (activeBtn.offsetLeft - 5) + 'px)';
+  }
+
+  function applyFilter(filter) {
+    activeFilter = filter;
+    document.querySelectorAll('#filterTabs .filter-btn').forEach(function (btn) {
+      const isActive = btn.dataset.filter === filter;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    });
+    updateFilterIndicator();
+
+    document.querySelectorAll('#works .work-card').forEach(function (card) {
+      const show = filter === 'all' || card.dataset.format === filter;
+      card.classList.toggle('is-filtered-out', !show);
+    });
+  }
+
+  function initFilters() {
+    document.querySelectorAll('#filterTabs .filter-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        applyFilter(btn.dataset.filter || 'all');
+      });
+    });
+    window.addEventListener('resize', updateFilterIndicator);
+    requestAnimationFrame(updateFilterIndicator);
+  }
+
+  /* ===== Screening Room Lightbox ===== */
+  function openLightbox(index) {
+    const works = current.works || [];
+    if (!works.length) return;
+    lightboxIndex = (index + works.length) % works.length;
+    const item = works[lightboxIndex];
+
+    const lb = document.getElementById('lightbox');
+    const stage = document.getElementById('lightboxStage');
+    const video = document.getElementById('lightboxVideo');
+    const title = document.getElementById('lightboxTitle');
+    const caption = document.getElementById('lightboxCaption');
+    const meta = document.getElementById('lightboxMeta');
+
+    const hero = document.getElementById('heroVideo');
+    if (hero && !lb.classList.contains('is-open')) {
+      heroWasPausedBeforeLB = hero.paused;
+      hero.pause();
+    }
+
+    stage.classList.toggle('is-vertical', !!item.vertical);
+    video.src = item.video;
+    if (item.poster) video.poster = item.poster;
+    else video.removeAttribute('poster');
+    video.muted = false;
+    title.textContent = item.title || 'Untitled Edit';
+    caption.textContent = item.caption || '';
+    meta.textContent = 'Screening ' + String(lightboxIndex + 1).padStart(2, '0') + ' / ' + String(works.length).padStart(2, '0') + (item.vertical ? ' · 9:16' : ' · 16:9');
+
+    lb.hidden = false;
+    document.body.classList.add('modal-open');
+    requestAnimationFrame(function () {
+      lb.classList.add('is-open');
+      video.play().catch(function () {});
+    });
+  }
+
+  function closeLightbox() {
+    const lb = document.getElementById('lightbox');
+    const video = document.getElementById('lightboxVideo');
+    if (!lb || lb.hidden) return;
+    lb.classList.remove('is-open');
+    document.body.classList.remove('modal-open');
+    video.pause();
+
+    setTimeout(function () {
+      lb.hidden = true;
+      video.removeAttribute('src');
+      video.load();
+    }, 340);
+
+    const hero = document.getElementById('heroVideo');
+    if (hero && !heroWasPausedBeforeLB) {
+      hero.play().catch(function () {});
+    }
+  }
+
+  function initLightbox() {
+    document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
+    document.getElementById('lightboxPrev').addEventListener('click', function () {
+      openLightbox(lightboxIndex - 1);
+    });
+    document.getElementById('lightboxNext').addEventListener('click', function () {
+      openLightbox(lightboxIndex + 1);
+    });
+    document.getElementById('lightbox').addEventListener('click', function (e) {
+      if (e.target.id === 'lightbox') closeLightbox();
+    });
+    document.addEventListener('keydown', function (e) {
+      const lb = document.getElementById('lightbox');
+      if (!lb || lb.hidden) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') openLightbox(lightboxIndex - 1);
+      if (e.key === 'ArrowRight') openLightbox(lightboxIndex + 1);
+    });
+
+    document.getElementById('watchShowreelBtn').addEventListener('click', function () {
+      openLightbox(0);
+    });
+  }
+
+  /* ===== Hero Ambient Video Controls ===== */
+  function initHeroControls() {
+    const heroSection = document.getElementById('top');
+    const heroVideo = document.getElementById('heroVideo');
+    const playToggle = document.getElementById('heroPlayToggle');
+    const playLabel = document.getElementById('heroPlayLabel');
+    const muteToggle = document.getElementById('heroMuteToggle');
+    const muteLabel = document.getElementById('heroMuteLabel');
+    const eqBars = document.getElementById('heroEqBars');
+
+    playToggle.addEventListener('click', function () {
+      if (heroVideo.paused) {
+        heroVideo.play().catch(function () {});
+        heroSection.classList.remove('is-paused');
+        playLabel.textContent = 'Pause BG';
+        playToggle.setAttribute('aria-pressed', 'false');
+      } else {
+        heroVideo.pause();
+        heroSection.classList.add('is-paused');
+        playLabel.textContent = 'Play BG';
+        playToggle.setAttribute('aria-pressed', 'true');
+      }
+    });
+
+    muteToggle.addEventListener('click', function () {
+      heroVideo.muted = !heroVideo.muted;
+      const muted = heroVideo.muted;
+      muteLabel.textContent = muted ? 'Sound Off' : 'Sound On';
+      muteToggle.setAttribute('aria-pressed', String(muted));
+      eqBars.classList.toggle('is-muted', muted);
+      if (!muted && heroVideo.paused) {
+        heroVideo.play().catch(function () {});
+        heroSection.classList.remove('is-paused');
+        playLabel.textContent = 'Pause BG';
+      }
+    });
+  }
+
+  /* ===== Interactive Color Grading & LUT Lab ===== */
+  function initColorLab() {
+    const stage = document.getElementById('gradeStage');
+    const slider = document.getElementById('gradeSlider');
+    const tagLeft = document.getElementById('gradeTagLeft');
+    const contrastOut = document.getElementById('lutContrast');
+    const warmthOut = document.getElementById('lutWarmth');
+    const splitOut = document.getElementById('lutSplit');
+
+    const vRaw = document.getElementById('gradeVideoRaw');
+    const vMaster = document.getElementById('gradeVideoMaster');
+    const iRaw = document.getElementById('gradeImgRaw');
+    const iMaster = document.getElementById('gradeImgMaster');
+    const srcVideoBtn = document.getElementById('srcVideoBtn');
+    const srcReelBtn = document.getElementById('srcReelBtn');
+
+    if (!stage || !slider) return;
+
+    function setSplit(val) {
+      stage.style.setProperty('--split', val + '%');
+      if (splitOut) splitOut.textContent = Math.round(val) + '%';
+    }
+
+    slider.addEventListener('input', function () {
+      setSplit(slider.value);
+    });
+
+    document.querySelectorAll('.lut-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const key = btn.dataset.lut;
+        const preset = LUT_PRESETS[key];
+        if (!preset) return;
+        stage.setAttribute('data-lut', key);
+        if (tagLeft) tagLeft.textContent = preset.label;
+        if (contrastOut) contrastOut.textContent = preset.contrast;
+        if (warmthOut) warmthOut.textContent = preset.warmth;
+
+        document.querySelectorAll('.lut-btn').forEach(function (b) {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-checked', String(active));
+        });
+      });
+    });
+
+    function switchSource(mode) {
+      const isVideo = mode === 'video';
+      srcVideoBtn.classList.toggle('is-active', isVideo);
+      srcReelBtn.classList.toggle('is-active', !isVideo);
+      stage.classList.toggle('is-portrait', !isVideo);
+
+      vRaw.hidden = !isVideo;
+      vMaster.hidden = !isVideo;
+      iRaw.hidden = isVideo;
+      iMaster.hidden = isVideo;
+
+      if (isVideo) {
+        vRaw.play().catch(function () {});
+        vMaster.play().catch(function () {});
+      } else {
+        vRaw.pause();
+        vMaster.pause();
+      }
+    }
+
+    srcVideoBtn.addEventListener('click', function () { switchSource('video'); });
+    srcReelBtn.addEventListener('click', function () { switchSource('reel'); });
+
+    // Keep live video comparison layers tightly synced
+    if (vRaw && vMaster) {
+      setInterval(function () {
+        if (vRaw.hidden || vRaw.paused) return;
+        if (Math.abs(vMaster.currentTime - vRaw.currentTime) > 0.08) {
+          try { vMaster.currentTime = vRaw.currentTime; } catch (_err) {}
+        }
+      }, 350);
+    }
+
+    setSplit(slider.value);
+  }
+
+  /* ===== Scroll-Driven Choreography & Timeline Playhead ===== */
+  function initScrollVisuals() {
+    const topbar = document.getElementById('topbar');
+    const liveTc = document.getElementById('liveTimecode');
+    const heroMedia = document.getElementById('heroMedia');
+    const heroText = document.getElementById('heroParallaxText');
+    const heroSection = document.getElementById('top');
+    const timelineBox = document.getElementById('timelineBox');
+    const timelineTc = document.getElementById('timelineTc');
+
+    let ticking = false;
+
+    function updateOnScroll() {
+      const y = window.scrollY || window.pageYOffset;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const progress = Math.max(0, Math.min(1, y / maxScroll));
+
+      document.documentElement.style.setProperty('--scroll-progress', progress.toFixed(4));
+      if (topbar) topbar.classList.toggle('is-scrolled', y > 40);
+      if (liveTc) liveTc.textContent = formatTimecode(progress);
+
+      if (!prefersReduced && heroSection) {
+        const heroH = heroSection.offsetHeight || window.innerHeight;
+        if (y < heroH * 1.2) {
+          const hp = Math.min(1, y / heroH);
+          if (heroMedia) {
+            heroMedia.style.transform = 'translate3d(0,' + (hp * 68).toFixed(1) + 'px,0) scale(' + (1 + hp * 0.08).toFixed(3) + ')';
+          }
+          if (heroText) {
+            heroText.style.transform = 'translate3d(0,' + (hp * 36).toFixed(1) + 'px,0)';
+            heroText.style.opacity = String(Math.max(0, 1 - hp * 1.15).toFixed(2));
+          }
+          heroSection.style.setProperty('--letterbox-h', (hp * 42).toFixed(1) + 'px');
+        }
+      }
+
+      if (timelineBox) {
+        const rect = timelineBox.getBoundingClientRect();
+        const vh = window.innerHeight;
+        if (rect.top < vh && rect.bottom > 0) {
+          const tp = Math.max(0.03, Math.min(0.97, (vh - rect.top) / (vh + rect.height)));
+          timelineBox.style.setProperty('--tl-progress', tp.toFixed(3));
+          if (timelineTc) {
+            const sec = Math.floor(tp * 45);
+            const frm = Math.floor((tp * 45 - sec) * 24);
+            timelineTc.textContent = 'PLAYHEAD 00:00:' + String(sec).padStart(2, '0') + ':' + String(frm).padStart(2, '0');
+          }
+        }
+      }
+
+      ticking = false;
+    }
+
+    window.addEventListener('scroll', function () {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(updateOnScroll);
+      }
+    }, { passive: true });
+    updateOnScroll();
+
+    // Subtle pointer parallax on hero typography
+    if (finePointer && !prefersReduced && heroText) {
+      document.getElementById('top').addEventListener('pointermove', function (e) {
+        if (window.scrollY > 120) return;
+        const nx = (e.clientX / window.innerWidth - 0.5) * 14;
+        const ny = (e.clientY / window.innerHeight - 0.5) * 10;
+        heroText.style.transform = 'translate3d(' + nx.toFixed(1) + 'px,' + ny.toFixed(1) + 'px,0)';
+      }, { passive: true });
+    }
+
+    // IntersectionObserver for scroll reveals
+    const revealObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          revealObs.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.14, rootMargin: '0px 0px -40px 0px' });
+
+    document.querySelectorAll('.reveal').forEach(function (el) {
+      revealObs.observe(el);
+    });
+
+    // Active section nav spy
+    const navLinks = document.querySelectorAll('[data-nav-link]');
+    const sections = ['work', 'grade', 'services', 'contact'].map(function (id) {
+      return document.getElementById(id);
+    }).filter(Boolean);
+
+    const spyObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.id;
+        navLinks.forEach(function (a) {
+          a.classList.toggle('is-active', a.getAttribute('href') === '#' + id);
+        });
+      });
+    }, { rootMargin: '-40% 0px -45% 0px' });
+
+    sections.forEach(function (sec) { spyObs.observe(sec); });
+  }
+
+  /* ===== Services Row Interaction, Mobile Nav & Contact Helpers ===== */
+  function initUIExtras() {
+    document.querySelectorAll('#servicesList .service-row').forEach(function (row) {
+      function activate() {
+        document.querySelectorAll('#servicesList .service-row').forEach(function (r) {
+          r.classList.toggle('is-active', r === row);
+        });
+      }
+      row.addEventListener('pointerenter', activate);
+      row.addEventListener('click', activate);
+      row.addEventListener('focus', activate);
+    });
+
+    // Mobile nav toggle
+    const menuToggle = document.getElementById('menuToggle');
+    const mobileNav = document.getElementById('mobileNav');
+    function setMenu(open) {
+      menuToggle.classList.toggle('is-open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+      mobileNav.classList.toggle('is-open', open);
+      mobileNav.setAttribute('aria-hidden', String(!open));
+      document.body.classList.toggle('modal-open', open);
+    }
+    menuToggle.addEventListener('click', function () {
+      setMenu(!mobileNav.classList.contains('is-open'));
+    });
+    document.querySelectorAll('[data-mobile-link]').forEach(function (a) {
+      a.addEventListener('click', function () { setMenu(false); });
+    });
+
+    // Back to top
+    document.getElementById('backTopBtn').addEventListener('click', function () {
+      window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+    });
+
+    // Copy Project Brief template
+    document.getElementById('copyBriefBtn').addEventListener('click', function () {
+      const brief = [
+        'Hi! I would love to book a video edit.',
+        'Format: (16:9 Montage / 9:16 Reel / Lyric Edit)',
+        'Song or Reference Link: ',
+        'Deadline: ',
+        'Notes / Vibe: '
+      ].join('\n');
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(brief).then(function () {
+          showToast('Project brief copied — paste it into DM or WhatsApp');
+        }).catch(function () {
+          showToast('Could not copy automatically');
+        });
+      } else {
+        showToast('Clipboard unavailable — message directly on socials');
+      }
+    });
+  }
+
+  /* ===== Supabase Content & Realtime Sync ===== */
+  function applyContent(content) {
+    if (!content || typeof content !== 'object') return;
+    current = Object.assign({}, DEFAULT_CONTENT, content, {
+      works: Array.isArray(content.works) ? content.works : DEFAULT_CONTENT.works
+    });
+    render(current);
+  }
+
+  async function loadContent() {
+    if (!db) return;
+    const result = await db.from('portfolio_content')
+      .select('content').eq('id', 1).maybeSingle();
+    if (result.error) {
+      console.warn('Portfolio content load nahi hua:', result.error.message);
+      return;
+    }
+    if (result.data && result.data.content) applyContent(result.data.content);
+  }
+
+  function subscribeRealtime() {
+    if (!db || !db.channel) return;
+    db.channel('portfolio-live')
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'portfolio_content', filter: 'id=eq.1' },
+        function (payload) {
+          if (payload.new && payload.new.content) applyContent(payload.new.content);
+        })
+      .subscribe();
+  }
+
+  /* ===== Admin Easy Edit Drawer ===== */
+  const editor = document.getElementById('editor');
+  const statusEl = document.getElementById('editorStatus');
+  const fields = ['name', 'title', 'tagline', 'heroVideo', 'workTitle', 'workCaption', 'whatsapp', 'instagram'];
+
+  function fillEditor(cfg) {
+    fields.forEach(function (f) { document.getElementById('e_' + f).value = cfg[f] || ''; });
+    const box = document.getElementById('worksEditor');
+    box.innerHTML = '';
+    (cfg.works || []).forEach(function (w, i) { box.appendChild(workEditorCard(w, i)); });
+  }
+
+  function workEditorCard(w, i) {
+    const card = document.createElement('div');
+    card.className = 'work-edit';
+    card.innerHTML =
+      '<div class="row"><b>Video ' + (i + 1) + '</b>' +
+      '<button type="button" class="delWorkBtn">Delete</button></div>' +
+      '<label>Title</label><input type="text" class="w_title">' +
+      '<label>Caption</label><textarea class="w_caption"></textarea>' +
+      '<label>Video file upload karo</label><input type="file" class="w_file" accept="video/*">' +
+      '<label>Ya video ka link / path</label><input type="text" class="w_video" placeholder="videos/new-edit.mp4">' +
+      '<label class="checkbox-row"><input type="checkbox" class="w_vertical"> Vertical reel (9:16) hai</label>';
+
+    card.querySelector('.w_title').value = w.title || '';
+    card.querySelector('.w_caption').value = w.caption || '';
+    card.querySelector('.w_video').value = w.video || '';
+    card.querySelector('.w_vertical').checked = !!w.vertical;
+    card.dataset.poster = w.poster || '';
+
+    if (w.poster) {
+      const thumb = document.createElement('img');
+      thumb.src = w.poster;
+      thumb.alt = w.title || 'Preview';
+      thumb.className = 'work-edit-preview';
+      card.appendChild(thumb);
+    }
+
+    card.querySelector('.delWorkBtn').addEventListener('click', function () {
+      card.remove();
+      statusEl.textContent = 'Video hata diya — sab ke liye hatane ke liye Save dabao.';
+    });
+
+    card.querySelector('.w_file').addEventListener('change', async function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const url = await uploadVideo(file, 'works');
+      if (url) {
+        card.querySelector('.w_video').value = url;
+        statusEl.textContent = '✅ Video upload ho gaya. Ab Save dabao, sab ko turant dikhega.';
+      }
+    });
+
+    return card;
+  }
+
+  function collect() {
+    const cfg = JSON.parse(JSON.stringify(current));
+    fields.forEach(function (f) { cfg[f] = document.getElementById('e_' + f).value.trim(); });
+    cfg.works = Array.prototype.map.call(
+      document.querySelectorAll('#worksEditor .work-edit'),
+      function (card) {
+        return {
+          title: card.querySelector('.w_title').value.trim(),
+          caption: card.querySelector('.w_caption').value.trim(),
+          video: card.querySelector('.w_video').value.trim(),
+          poster: card.dataset.poster || '',
+          vertical: card.querySelector('.w_vertical').checked
+        };
+      }
+    ).filter(function (w) { return w.video; });
+    return cfg;
+  }
+
+  async function uploadVideo(file, folder) {
+    if (!db || !isAdmin(sessionUser)) {
+      statusEl.textContent = '⚠️ Pehle admin login karo, phir video upload hoga.';
+      return '';
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      statusEl.textContent = '⚠️ Ye video 50 MB se bada hai. Free plan me nahi jayega — pehle compress karke 10–20 MB ka banao.';
+      return '';
+    }
+    const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+    const path = folder + '/' + Date.now() + '-' + safeName;
+    statusEl.textContent = '⏳ Video upload ho raha hai… page band mat karo.';
+    const up = await db.storage.from(BUCKET).upload(path, file, {
+      cacheControl: '3600',
+      contentType: file.type || 'video/mp4',
+      upsert: false
+    });
+    if (up.error) {
+      statusEl.textContent = '❌ Upload fail: ' + up.error.message;
+      return '';
+    }
+    const pub = db.storage.from(BUCKET).getPublicUrl(path);
+    return (pub.data && pub.data.publicUrl) || '';
+  }
+
+  function refreshEditBtn() {
+    document.getElementById('editBtn').textContent =
+      isAdmin(sessionUser) ? '✏️ Edit' : '🔐 Admin Login';
+  }
+
+  function openEditor() {
+    fillEditor(current);
+    statusEl.textContent = '';
+    editor.hidden = false;
+  }
+
+  document.getElementById('editBtn').addEventListener('click', function () {
+    if (isAdmin(sessionUser)) { openEditor(); return; }
+    const err = document.getElementById('loginError');
+    err.textContent = configReady() ? '' :
+      '⚠️ Backend setup abhi baki hai.\nREADME ke steps se Supabase setup karke config.js me URL, publishable key aur admin email bharo, phir login chalega.';
+    document.getElementById('loginPass').value = '';
+    document.getElementById('loginOverlay').hidden = false;
+    document.getElementById('loginEmail').focus();
+  });
+
+  document.getElementById('loginCancelBtn').addEventListener('click', function () {
+    document.getElementById('loginOverlay').hidden = true;
+  });
+
+  document.getElementById('loginOverlay').addEventListener('click', function (e) {
+    if (e.target.id === 'loginOverlay') document.getElementById('loginOverlay').hidden = true;
+  });
+
+  document.getElementById('closeEditor').addEventListener('click', function () {
+    editor.hidden = true;
+  });
+
+  async function tryLogin() {
+    const err = document.getElementById('loginError');
+    if (!configReady() || !db) {
+      err.textContent = '⚠️ Backend setup abhi baki hai. README ke steps se Supabase setup karke config.js bharo.';
+      return;
+    }
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    if (!email || !pass) { err.textContent = 'Email aur password dono daalo.'; return; }
+    err.textContent = '⏳ Login ho raha hai…';
+    const result = await db.auth.signInWithPassword({ email: email, password: pass });
+    if (result.error) {
+      err.textContent = '❌ Login fail: ' + result.error.message;
+      return;
+    }
+    sessionUser = result.data.user;
+    if (!isAdmin(sessionUser)) {
+      await db.auth.signOut();
+      sessionUser = null;
+      err.textContent = '❌ Ye admin email nahi hai. Sirf owner ka email edit kar sakta hai.';
+      refreshEditBtn();
+      return;
+    }
+    document.getElementById('loginOverlay').hidden = true;
+    refreshEditBtn();
+    openEditor();
+  }
+
+  document.getElementById('loginBtn').addEventListener('click', tryLogin);
+  document.getElementById('loginPass').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') tryLogin();
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', async function () {
+    if (db) await db.auth.signOut();
+    sessionUser = null;
+    editor.hidden = true;
+    refreshEditBtn();
+  });
+
+  document.getElementById('addWorkBtn').addEventListener('click', function () {
+    const box = document.getElementById('worksEditor');
+    box.appendChild(workEditorCard(
+      { title: 'Naye Video Ka Title', caption: 'Is video ke baare me ek line.', video: '', poster: '', vertical: true },
+      box.children.length
+    ));
+    statusEl.textContent = 'Naya video add ho gaya — file upload karo, title/caption likho, phir Save dabao.';
+  });
+
+  document.getElementById('e_heroFile').addEventListener('change', async function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const url = await uploadVideo(file, 'background');
+    if (url) {
+      document.getElementById('e_heroVideo').value = url;
+      statusEl.textContent = '✅ Background video upload ho gaya. Ab Save dabao, sab ko turant dikhega.';
+    }
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', async function () {
+    if (!db || !isAdmin(sessionUser)) {
+      statusEl.textContent = '⚠️ Pehle admin login karo.';
+      return;
+    }
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true;
+    statusEl.textContent = '⏳ Save ho raha hai…';
+    const cfg = collect();
+    const result = await db.from('portfolio_content').upsert({
+      id: 1,
+      content: cfg,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    btn.disabled = false;
+    if (result.error) {
+      statusEl.textContent = '❌ Save fail: ' + result.error.message +
+        '\nCheck karo: SQL setup me admin email sahi dala tha?';
+      return;
+    }
+    applyContent(cfg);
+    statusEl.textContent = '✅ Save ho gaya! Ab ye change sab visitors ko turant dikhega.';
+    showToast('Changes saved live');
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function () {
+    fillEditor(JSON.parse(JSON.stringify(DEFAULT_CONTENT)));
+    statusEl.textContent = '↩️ Original text aa gaya. Sab ke liye lagu karne ke liye Save dabao.';
+  });
+
+  document.getElementById('changePasswordBtn').addEventListener('click', async function () {
+    const pass = document.getElementById('newPassword').value;
+    if (!db || !isAdmin(sessionUser)) { statusEl.textContent = '⚠️ Pehle admin login karo.'; return; }
+    if (pass.length < 8) { statusEl.textContent = '⚠️ Naya password kam se kam 8 characters ka rakho.'; return; }
+    const result = await db.auth.updateUser({ password: pass });
+    if (result.error) {
+      statusEl.textContent = '❌ Password change fail: ' + result.error.message;
+      return;
+    }
+    document.getElementById('newPassword').value = '';
+    statusEl.textContent = '🔑 Password badal gaya. Agli baar naye password se login karna.';
+  });
+
+  /* ===== Boot Sequence ===== */
+  render(current);
+  initFilters();
+  initHeroControls();
+  initColorLab();
+  initLightbox();
+  initScrollVisuals();
+  initUIExtras();
+  initCursor();
+  runPreloader();
+
+  if (configReady() && window.supabase && window.supabase.createClient) {
+    db = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_PUBLISHABLE_KEY);
+    loadContent();
+    subscribeRealtime();
+    db.auth.getSession().then(function (result) {
+      sessionUser = result.data && result.data.session ? result.data.session.user : null;
+      if (sessionUser && !isAdmin(sessionUser)) {
+        db.auth.signOut();
+        sessionUser = null;
+      }
+      refreshEditBtn();
+    });
+    db.auth.onAuthStateChange(function (_event, session) {
+      sessionUser = session ? session.user : null;
+      refreshEditBtn();
+    });
+  }
+  refreshEditBtn();
+})();
