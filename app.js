@@ -977,8 +977,10 @@
   }
 
   function refreshEditBtn() {
-    document.getElementById('editBtn').textContent =
-      isAdmin(sessionUser) ? '✏️ Edit' : '🔐 Admin Login';
+    const btn = document.getElementById('editBtn');
+    const authed = isAdmin(sessionUser);
+    btn.hidden = !authed;
+    btn.textContent = authed ? '✏️ Edit' : '🔐 Admin Login';
   }
 
   function openEditor() {
@@ -987,7 +989,7 @@
     editor.hidden = false;
   }
 
-  document.getElementById('editBtn').addEventListener('click', function () {
+  function openAdminAccess() {
     if (isAdmin(sessionUser)) { openEditor(); return; }
     const err = document.getElementById('loginError');
     err.textContent = configReady() ? '' :
@@ -995,7 +997,54 @@
     document.getElementById('loginPass').value = '';
     document.getElementById('loginOverlay').hidden = false;
     document.getElementById('loginEmail').focus();
-  });
+  }
+
+  function initHiddenAdminTriggers() {
+    function checkUrlTrigger() {
+      const hash = (window.location.hash || '').toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (hash === '#admin' || params.has('admin')) {
+        openAdminAccess();
+      }
+    }
+
+    // 1. Direct URL trigger: #admin or ?admin=1
+    checkUrlTrigger();
+    window.addEventListener('hashchange', checkUrlTrigger);
+
+    // 2. Desktop shortcut: Ctrl+Shift+A or Cmd+Shift+A
+    document.addEventListener('keydown', function (e) {
+      const key = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === 'a') {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        openAdminAccess();
+      } else if (key === 'escape') {
+        const loginOv = document.getElementById('loginOverlay');
+        if (loginOv && !loginOv.hidden) loginOv.hidden = true;
+      }
+    });
+
+    // 3. Mobile / Desktop gesture: 5 quick taps on footer credit
+    const credit = document.getElementById('footerCredit');
+    if (credit) {
+      let taps = 0;
+      let tapTimer = null;
+      credit.addEventListener('click', function () {
+        taps += 1;
+        clearTimeout(tapTimer);
+        if (taps >= 5) {
+          taps = 0;
+          openAdminAccess();
+          return;
+        }
+        tapTimer = setTimeout(function () { taps = 0; }, 2200);
+      });
+    }
+  }
+
+  document.getElementById('editBtn').addEventListener('click', openAdminAccess);
 
   document.getElementById('loginCancelBtn').addEventListener('click', function () {
     document.getElementById('loginOverlay').hidden = true;
@@ -1119,6 +1168,7 @@
   initLightbox();
   initScrollVisuals();
   initUIExtras();
+  initHiddenAdminTriggers();
   initCursor();
   runPreloader();
 
