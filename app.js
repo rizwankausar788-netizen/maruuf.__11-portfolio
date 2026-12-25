@@ -989,14 +989,43 @@
     editor.hidden = false;
   }
 
+  const ADMIN_CREATED_FLAG = 'portfolio_admin_created_v1';
+
+  function setLoginMsg(msg, isOk) {
+    const err = document.getElementById('loginError');
+    if (!err) return;
+    err.classList.toggle('is-ok', !!isOk);
+    err.textContent = msg || '';
+  }
+
+  function syncCreateAccountBtn() {
+    const btn = document.getElementById('createAccountBtn');
+    if (!btn) return;
+    let created = false;
+    try { created = localStorage.getItem(ADMIN_CREATED_FLAG) === '1'; } catch (_e) {}
+    btn.hidden = created;
+  }
+
+  function markAdminCreated() {
+    try { localStorage.setItem(ADMIN_CREATED_FLAG, '1'); } catch (_e) {}
+    syncCreateAccountBtn();
+  }
+
   function openAdminAccess() {
     if (isAdmin(sessionUser)) { openEditor(); return; }
-    const err = document.getElementById('loginError');
-    err.textContent = configReady() ? '' :
-      '⚠️ Backend setup abhi baki hai.\nREADME ke steps se Supabase setup karke config.js me URL, publishable key aur admin email bharo, phir login chalega.';
+    syncCreateAccountBtn();
+    setLoginMsg(
+      configReady() ? '' :
+        '⚠️ Backend setup abhi baki hai.\nREADME ke steps se Supabase setup karke config.js me URL, publishable key aur admin email bharo, phir login chalega.',
+      false
+    );
+    const emailInput = document.getElementById('loginEmail');
+    if (emailInput && !emailInput.value.trim() && configReady()) {
+      emailInput.value = String(CFG.ADMIN_EMAIL || '').trim();
+    }
     document.getElementById('loginPass').value = '';
     document.getElementById('loginOverlay').hidden = false;
-    document.getElementById('loginEmail').focus();
+    document.getElementById(emailInput && emailInput.value ? 'loginPass' : 'loginEmail').focus();
   }
 
   function initHiddenAdminTriggers() {
@@ -1059,34 +1088,125 @@
   });
 
   async function tryLogin() {
-    const err = document.getElementById('loginError');
     if (!configReady() || !db) {
-      err.textContent = '⚠️ Backend setup abhi baki hai. README ke steps se Supabase setup karke config.js bharo.';
+      setLoginMsg('⚠️ Backend setup abhi baki hai. README ke steps se Supabase setup karke config.js bharo.', false);
       return;
     }
     const email = document.getElementById('loginEmail').value.trim();
     const pass = document.getElementById('loginPass').value;
-    if (!email || !pass) { err.textContent = 'Email aur password dono daalo.'; return; }
-    err.textContent = '⏳ Login ho raha hai…';
+    if (!email || !pass) { setLoginMsg('Email aur password dono daalo.', false); return; }
+    setLoginMsg('⏳ Login ho raha hai…', true);
     const result = await db.auth.signInWithPassword({ email: email, password: pass });
     if (result.error) {
-      err.textContent = '❌ Login fail: ' + result.error.message;
+      setLoginMsg('❌ Login fail: ' + result.error.message, false);
       return;
     }
     sessionUser = result.data.user;
     if (!isAdmin(sessionUser)) {
       await db.auth.signOut();
       sessionUser = null;
-      err.textContent = '❌ Ye admin email nahi hai. Sirf owner ka email edit kar sakta hai.';
+      setLoginMsg('❌ Ye admin email nahi hai. Sirf owner ka email edit kar sakta hai.', false);
       refreshEditBtn();
       return;
     }
+    markAdminCreated();
     document.getElementById('loginOverlay').hidden = true;
     refreshEditBtn();
     openEditor();
   }
 
+  async function tryCreateAdminAccount() {
+    if (!configReady() || !db) {
+      setLoginMsg('⚠️ Backend setup abhi baki hai. Pehle config.js setup karo.', false);
+      return;
+    }
+    let alreadyDone = false;
+    try { alreadyDone = localStorage.getItem(ADMIN_CREATED_FLAG) === '1'; } catch (_e) {}
+    if (alreadyDone) {
+      syncCreateAccountBtn();
+      setLoginMsg('ℹ️ One-time admin account pehle hi ban chuka hai. Seedha Login karo ya Reset email use karo.', false);
+      return;
+    }
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    const ownerEmail = String(CFG.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (!email || email.toLowerCase() !== ownerEmail) {
+      setLoginMsg('❌ Sirf owner email (' + ownerEmail + ') se hi one-time admin account ban sakta hai.', false);
+      return;
+    }
+    if (!pass || pass.length < 8) {
+      setLoginMsg('⚠️ Naya password kam se kam 8 characters ka daalo, phir dubara button dabao.', false);
+      document.getElementById('loginPass').focus();
+      return;
+    }
+    const btn = document.getElementById('createAccountBtn');
+    if (btn) btn.disabled = true;
+    setLoginMsg('⏳ One-time admin account ban raha hai…', true);
+    const result = await db.auth.signUp({ email: ownerEmail, password: pass });
+    if (btn) btn.disabled = false;
+
+    if (result.error) {
+      const msg = String(result.error.message || '');
+      if (/already registered|already exists/i.test(msg)) {
+        markAdminCreated();
+        setLoginMsg('ℹ️ Admin account pehle se ban chuka hai (sirf 1 baar banta hai). Password bhool gaye ho toh "Reset email bhejo" dabao.', false);
+      } else if (/signups not allowed|disabled/i.test(msg)) {
+        setLoginMsg('⚠️ Supabase me Signup OFF hai.\nDashboard → Authentication → Providers → Email me "Allow new users to sign up" ON karo, ya Authentication → Users → Add user se banao.', false);
+      } else {
+        setLoginMsg('❌ Account create fail: ' + msg, false);
+      }
+      return;
+    }
+
+    const user = result.data && result.data.user;
+    const session = result.data && result.data.session;
+
+    // Supabase returns empty identities when email already exists and enumeration protection is ON
+    if (user && Array.isArray(user.identities) && user.identities.length === 0) {
+      markAdminCreated();
+      setLoginMsg('ℹ️ Admin account pehle se ban chuka hai (sirf 1 baar banta hai). Password bhool gaye ho toh "Reset email bhejo" dabao.', false);
+      return;
+    }
+
+    markAdminCreated();
+    if (session && isAdmin(user)) {
+      sessionUser = user;
+      document.getElementById('loginOverlay').hidden = true;
+      refreshEditBtn();
+      openEditor();
+      showToast('One-time admin account ban gaya!');
+      return;
+    }
+    setLoginMsg('✅ Admin account ban gaya! Apne Gmail inbox me confirmation link par 1 baar click karo, phir isi password se Login karo.', true);
+  }
+
+  async function tryResetPassword() {
+    if (!configReady() || !db) {
+      setLoginMsg('⚠️ Backend setup abhi baki hai. Pehle config.js setup karo.', false);
+      return;
+    }
+    const ownerEmail = String(CFG.ADMIN_EMAIL || '').trim().toLowerCase();
+    const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+    if (!email || email !== ownerEmail) {
+      setLoginMsg('❌ Reset email sirf owner email (' + ownerEmail + ') par bheja ja sakta hai.', false);
+      return;
+    }
+    const btn = document.getElementById('resetPassBtn');
+    if (btn) btn.disabled = true;
+    setLoginMsg('⏳ Reset link bheja ja raha hai…', true);
+    const redirectTo = window.location.origin + window.location.pathname;
+    const result = await db.auth.resetPasswordForEmail(ownerEmail, { redirectTo: redirectTo });
+    if (btn) btn.disabled = false;
+    if (result.error) {
+      setLoginMsg('❌ Reset email fail: ' + result.error.message, false);
+      return;
+    }
+    setLoginMsg('📧 Password reset link ' + ownerEmail + ' par bhej diya! Gmail me link khol kar naya password set karo.', true);
+  }
+
   document.getElementById('loginBtn').addEventListener('click', tryLogin);
+  document.getElementById('createAccountBtn').addEventListener('click', tryCreateAdminAccount);
+  document.getElementById('resetPassBtn').addEventListener('click', tryResetPassword);
   document.getElementById('loginPass').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') tryLogin();
   });
@@ -1184,10 +1304,22 @@
       }
       refreshEditBtn();
     });
-    db.auth.onAuthStateChange(function (_event, session) {
+    db.auth.onAuthStateChange(function (event, session) {
       sessionUser = session ? session.user : null;
       refreshEditBtn();
+      if (event === 'PASSWORD_RECOVERY' && isAdmin(sessionUser)) {
+        markAdminCreated();
+        document.getElementById('loginOverlay').hidden = true;
+        openEditor();
+        statusEl.textContent = '🔑 Reset link verified! Neeche "Password badlo" me naya password save karo.';
+        const np = document.getElementById('newPassword');
+        if (np) {
+          np.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          np.focus();
+        }
+      }
     });
   }
+  syncCreateAccountBtn();
   refreshEditBtn();
 })();
