@@ -1152,6 +1152,131 @@
       .forEach(function (st, i) { processBox.appendChild(processEditorCard(st, i)); });
   }
 
+  function filenameToTitle(name) {
+    return String(name || '')
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, function (c) { return c.toUpperCase(); }) || 'New Video';
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 0) return '0 B';
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function formatEta(seconds) {
+    if (!isFinite(seconds) || seconds <= 0) return '';
+    if (seconds < 60) return '~' + Math.max(1, Math.round(seconds)) + 's left';
+    const m = Math.floor(seconds / 60);
+    const s = Math.round(seconds % 60);
+    return '~' + m + 'm ' + s + 's left';
+  }
+
+  function inspectVideoFile(file) {
+    return new Promise(function (resolve) {
+      let settled = false;
+      const url = URL.createObjectURL(file);
+      const vid = document.createElement('video');
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        vid.removeAttribute('src');
+        vid.load();
+        URL.revokeObjectURL(url);
+        resolve(result);
+      }
+
+      const timer = setTimeout(function () {
+        finish({ isVertical: null, thumbBlob: null });
+      }, 4500);
+
+      vid.addEventListener('error', function () {
+        finish({ isVertical: null, thumbBlob: null });
+      });
+
+      vid.addEventListener('loadedmetadata', function () {
+        const isVertical = vid.videoHeight > vid.videoWidth;
+        const seekTo = vid.duration && isFinite(vid.duration)
+          ? Math.min(0.6, Math.max(0.05, vid.duration * 0.15))
+          : 0.1;
+
+        vid.addEventListener('seeked', function () {
+          try {
+            const w = vid.videoWidth || 640;
+            const h = vid.videoHeight || 360;
+            const maxSide = 720;
+            const scale = Math.min(1, maxSide / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(function (blob) {
+              finish({ isVertical: isVertical, thumbBlob: blob || null });
+            }, 'image/jpeg', 0.82);
+          } catch (_e) {
+            finish({ isVertical: isVertical, thumbBlob: null });
+          }
+        }, { once: true });
+
+        try {
+          vid.currentTime = seekTo;
+        } catch (_e) {
+          finish({ isVertical: isVertical, thumbBlob: null });
+        }
+      }, { once: true });
+
+      vid.src = url;
+    });
+  }
+
+  function bindDropzone(zone, onFiles) {
+    if (!zone || zone.dataset.dropBound) return;
+    zone.dataset.dropBound = '1';
+    const input = zone.querySelector('input[type="file"]');
+
+    ['dragenter', 'dragover'].forEach(function (evName) {
+      zone.addEventListener(evName, function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!zone.classList.contains('is-uploading')) zone.classList.add('is-dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(function (evName) {
+      zone.addEventListener(evName, function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        zone.classList.remove('is-dragover');
+      });
+    });
+
+    zone.addEventListener('drop', function (e) {
+      if (zone.classList.contains('is-uploading')) return;
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) onFiles(files);
+    });
+
+    if (input) {
+      input.addEventListener('change', function (e) {
+        const files = e.target.files;
+        if (files && files.length) {
+          const list = Array.prototype.slice.call(files);
+          e.target.value = '';
+          onFiles(list);
+        }
+      });
+    }
+  }
+
   function workEditorCard(w, i) {
     const card = document.createElement('div');
     card.className = 'work-edit';
@@ -1166,10 +1291,35 @@
       '</div>' +
       '<label>Title</label><input type="text" class="w_title" placeholder="Jaise: Cinematic Wedding Reel">' +
       '<label>Caption / Description</label><textarea class="w_caption" placeholder="Short description likho…"></textarea>' +
-      '<label>🎥 Video Upload karo</label><input type="file" class="w_file" accept="video/*">' +
-      '<label>Ya Video Link / Path</label><input type="text" class="w_video" placeholder="videos/new-edit.mp4">' +
-      '<label>🖼️ Cover Photo Upload karo (Optional)</label><input type="file" class="w_posterFile" accept="image/*">' +
-      '<label>Ya Cover Photo Link / Path</label><input type="text" class="w_poster" placeholder="images/reel-poster.jpg">' +
+      '<label>🎥 Video File</label>' +
+      '<div class="upload-zone upload-zone-compact w_videoDrop">' +
+        '<input type="file" class="w_file upload-input-hidden" accept="video/*">' +
+        '<div class="upload-zone-body">' +
+          '<span class="upload-icon" aria-hidden="true">⬆️</span>' +
+          '<strong>Naya video choose karo ya drop karo</strong>' +
+          '<span class="upload-sub">MP4 / WebM / MOV &middot; Live % progress</span>' +
+        '</div>' +
+        '<div class="upload-progress-box" hidden></div>' +
+      '</div>' +
+      '<details class="manual-link-details">' +
+        '<summary>Ya manual video link / path paste karo</summary>' +
+        '<input type="text" class="w_video" placeholder="videos/new-edit.mp4">' +
+      '</details>' +
+      '<video class="work-video-preview" muted playsinline controls preload="metadata" hidden></video>' +
+      '<label>🖼️ Cover Photo (Optional — auto-generate bhi hota hai)</label>' +
+      '<div class="upload-zone upload-zone-compact w_posterDrop">' +
+        '<input type="file" class="w_posterFile upload-input-hidden" accept="image/*">' +
+        '<div class="upload-zone-body">' +
+          '<span class="upload-icon" aria-hidden="true">🖼️</span>' +
+          '<strong>Cover photo choose karo ya drop karo</strong>' +
+          '<span class="upload-sub">JPG / PNG / WebP</span>' +
+        '</div>' +
+        '<div class="upload-progress-box" hidden></div>' +
+      '</div>' +
+      '<details class="manual-link-details">' +
+        '<summary>Ya manual cover photo link / path paste karo</summary>' +
+        '<input type="text" class="w_poster" placeholder="images/reel-poster.jpg">' +
+      '</details>' +
       '<label class="checkbox-row"><input type="checkbox" class="w_vertical"> Vertical reel (9:16) hai</label>';
 
     card.querySelector('.w_title').value = w.title || '';
@@ -1178,6 +1328,7 @@
     card.querySelector('.w_poster').value = w.poster || '';
     card.querySelector('.w_vertical').checked = !!w.vertical;
 
+    const vidPreview = card.querySelector('.work-video-preview');
     const thumb = document.createElement('img');
     thumb.alt = w.title || 'Preview';
     thumb.className = 'work-edit-preview';
@@ -1189,9 +1340,23 @@
       const p = card.querySelector('.w_poster').value.trim();
       thumb.hidden = !p;
       if (p) thumb.src = p;
+      if (p) vidPreview.poster = p;
     }
 
+    function updateVidPreview(localUrl) {
+      const src = localUrl || card.querySelector('.w_video').value.trim();
+      if (src) {
+        vidPreview.src = src;
+        vidPreview.hidden = false;
+      } else {
+        vidPreview.hidden = true;
+      }
+    }
+
+    if (w.video) updateVidPreview(w.video);
+
     card.querySelector('.w_poster').addEventListener('input', updateThumb);
+    card.querySelector('.w_video').addEventListener('input', function () { updateVidPreview(''); });
 
     card.querySelector('.moveUpBtn').addEventListener('click', function () {
       const prev = card.previousElementSibling;
@@ -1211,27 +1376,66 @@
       setEditorStatus('Video hata diya — sab ke liye hatane ke liye Save dabao.');
     });
 
-    card.querySelector('.w_file').addEventListener('change', async function (ev) {
-      const file = ev.target.files && ev.target.files[0];
+    const videoDrop = card.querySelector('.w_videoDrop');
+    const posterDrop = card.querySelector('.w_posterDrop');
+
+    async function handleCardVideoFile(file) {
       if (!file) return;
-      const url = await uploadVideo(file, 'works');
-      if (url) {
+      if (!/^video\//.test(file.type || '') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name || '')) {
+        setEditorStatus('⚠️ Sirf video file select karo (MP4, WebM, MOV).', true);
+        return;
+      }
+      const localUrl = URL.createObjectURL(file);
+      updateVidPreview(localUrl);
+      const titleInput = card.querySelector('.w_title');
+      if (!titleInput.value.trim() || titleInput.value.trim() === 'Naye Video Ka Title') {
+        titleInput.value = filenameToTitle(file.name);
+      }
+      const metaPromise = inspectVideoFile(file);
+      let appliedVideo = false;
+      async function applyUploadedVideo(url) {
+        if (!url || appliedVideo) return;
+        appliedVideo = true;
         card.querySelector('.w_video').value = url;
-        setEditorStatus('✅ Video upload ho gaya! Ab Save dabao, sab ko turant dikhega.');
+        updateVidPreview(url);
+        const meta = await metaPromise;
+        if (meta && meta.isVertical !== null) {
+          card.querySelector('.w_vertical').checked = meta.isVertical;
+        }
+        if (meta && meta.thumbBlob && !card.querySelector('.w_poster').value.trim()) {
+          const thumbFile = new File([meta.thumbBlob], 'cover-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+          await uploadVideo(thumbFile, 'posters', posterDrop, {
+            quiet: true,
+            onSuccess: function (posterUrl) {
+              card.querySelector('.w_poster').value = posterUrl;
+              updateThumb();
+            }
+          });
+        }
+        setEditorStatus('✅ Video 100% upload ho gaya! Neeche Save dabao, sab ko turant dikhega.');
       }
+      const url = await uploadVideo(file, 'works', videoDrop, { onSuccess: applyUploadedVideo });
+      setTimeout(function () { URL.revokeObjectURL(localUrl); }, 2000);
+      return !!url;
+    }
+
+    bindDropzone(videoDrop, function (files) {
+      handleCardVideoFile(files[0]);
     });
 
-    card.querySelector('.w_posterFile').addEventListener('change', async function (ev) {
-      const file = ev.target.files && ev.target.files[0];
+    bindDropzone(posterDrop, async function (files) {
+      const file = files[0];
       if (!file) return;
-      const url = await uploadVideo(file, 'posters');
-      if (url) {
-        card.querySelector('.w_poster').value = url;
-        updateThumb();
-        setEditorStatus('✅ Cover photo upload ho gaya! Ab Save dabao.');
-      }
+      await uploadVideo(file, 'posters', posterDrop, {
+        onSuccess: function (url) {
+          card.querySelector('.w_poster').value = url;
+          updateThumb();
+          setEditorStatus('✅ Cover photo 100% upload ho gaya! Ab Save dabao.');
+        }
+      });
     });
 
+    card._uploadVideoFile = handleCardVideoFile;
     return card;
   }
 
@@ -1320,30 +1524,320 @@
     return cfg;
   }
 
-  async function uploadVideo(file, folder) {
+  let activeUploads = 0;
+  let currentCancelFn = null;
+
+  function syncGlobalUploadBar(state) {
+    const bar = document.getElementById('globalUploadBar');
+    const lbl = document.getElementById('gubLabel');
+    const pct = document.getElementById('gubPct');
+    const fill = document.getElementById('gubFill');
+    const meta = document.getElementById('gubMeta');
+    const cancelBtn = document.getElementById('gubCancelBtn');
+    if (!bar) return;
+
+    if (!state) {
+      bar.hidden = true;
+      bar.classList.remove('is-done', 'is-error');
+      return;
+    }
+    bar.hidden = false;
+    bar.classList.toggle('is-done', state.phase === 'done');
+    bar.classList.toggle('is-error', state.phase === 'error');
+    if (lbl) lbl.textContent = state.label || 'Uploading…';
+    if (pct) pct.textContent = state.pctText || (Math.round(state.pct || 0) + '%');
+    if (fill) fill.style.width = Math.max(0, Math.min(100, state.pct || 0)) + '%';
+    if (meta) meta.textContent = state.meta || '';
+    if (cancelBtn) cancelBtn.hidden = state.phase !== 'uploading';
+  }
+
+  function renderZoneProgress(zoneEl, opts) {
+    if (!zoneEl) return null;
+    const box = zoneEl.querySelector('.upload-progress-box');
+    if (!box) return null;
+
+    zoneEl.classList.remove('is-uploading', 'is-done', 'is-error');
+    if (opts.phase === 'uploading') zoneEl.classList.add('is-uploading');
+    if (opts.phase === 'done') zoneEl.classList.add('is-done');
+    if (opts.phase === 'error') zoneEl.classList.add('is-error');
+
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="up-row">' +
+        '<span class="up-name"></span>' +
+        '<span class="up-pct"></span>' +
+      '</div>' +
+      '<div class="up-track"><div class="up-fill"></div></div>' +
+      '<div class="up-meta-row">' +
+        '<span class="up-meta-text"></span>' +
+        '<span class="up-action-slot"></span>' +
+      '</div>';
+
+    box.querySelector('.up-name').textContent = opts.name || '';
+    box.querySelector('.up-pct').textContent = opts.pctText || '0%';
+    box.querySelector('.up-fill').style.width = Math.max(0, Math.min(100, opts.pct || 0)) + '%';
+    box.querySelector('.up-meta-text').textContent = opts.meta || '';
+
+    const slot = box.querySelector('.up-action-slot');
+    if (opts.phase === 'uploading' && opts.onCancel) {
+      const cBtn = document.createElement('button');
+      cBtn.type = 'button';
+      cBtn.className = 'up-cancel-btn';
+      cBtn.textContent = '✕ Cancel';
+      cBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        opts.onCancel();
+      });
+      slot.appendChild(cBtn);
+    } else if (opts.phase === 'error' && opts.onRetry) {
+      const rBtn = document.createElement('button');
+      rBtn.type = 'button';
+      rBtn.className = 'up-retry-btn';
+      rBtn.textContent = '↻ Retry';
+      rBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        opts.onRetry();
+      });
+      slot.appendChild(rBtn);
+    }
+    return box;
+  }
+
+  function syncSaveBtnDuringUpload() {
+    const saveBtn = document.getElementById('saveBtn');
+    if (!saveBtn) return;
+    saveBtn.disabled = activeUploads > 0;
+    if (activeUploads > 0) {
+      saveBtn.textContent = '⏳ Upload chal raha hai… (' + activeUploads + ')';
+    } else {
+      saveBtn.textContent = '💾 Save karo — sab ko turant dikhega';
+    }
+  }
+
+  window.addEventListener('beforeunload', function (e) {
+    if (activeUploads > 0) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  async function uploadVideo(file, folder, zoneEl, options) {
+    const opts = options || {};
     if (!db || !isAdmin(sessionUser)) {
       setEditorStatus('⚠️ Pehle admin login karo, phir file upload hogi.', true);
       return '';
     }
     if (file.size > 50 * 1024 * 1024) {
-      setEditorStatus('⚠️ Ye file 50 MB se badi hai. Free plan me nahi jayegi — pehle compress karo.', true);
+      const msg = '⚠️ Ye file ' + formatBytes(file.size) + ' ki hai (limit 50 MB). Compress karke dubara try karo.';
+      setEditorStatus(msg, true);
+      renderZoneProgress(zoneEl, {
+        phase: 'error',
+        name: file.name,
+        pct: 100,
+        pctText: 'TOO BIG',
+        meta: formatBytes(file.size) + ' > 50 MB limit'
+      });
       return '';
     }
-    const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
-    const path = folder + '/' + Date.now() + '-' + safeName;
+
+    const sessionRes = await db.auth.getSession();
+    const token = sessionRes && sessionRes.data && sessionRes.data.session
+      ? sessionRes.data.session.access_token
+      : '';
+    if (!token) {
+      setEditorStatus('⚠️ Login session expire ho gaya. Dubara admin login karo.', true);
+      return '';
+    }
+
     const isImage = /^image\//.test(file.type || '');
-    setEditorStatus(isImage ? '⏳ Photo upload ho raha hai…' : '⏳ Video upload ho raha hai… page band mat karo.');
-    const up = await db.storage.from(BUCKET).upload(path, file, {
-      cacheControl: '3600',
-      contentType: file.type || (isImage ? 'image/jpeg' : 'video/mp4'),
-      upsert: false
+    const safeName = (file.name || 'upload').toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+    const path = folder + '/' + Date.now() + '-' + safeName;
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+    const baseUrl = String(CFG.SUPABASE_URL || '').replace(/\/+$/, '');
+    const endpoint = baseUrl + '/storage/v1/object/' + BUCKET + '/' + encodedPath;
+
+    activeUploads += 1;
+    syncSaveBtnDuringUpload();
+
+    return new Promise(function (resolve) {
+      const xhr = new XMLHttpRequest();
+      const startedAt = performance.now();
+      let lastSpeed = 0;
+
+      function cancelUpload() {
+        xhr.abort();
+      }
+      if (!opts.quiet) currentCancelFn = cancelUpload;
+
+      function retryUpload() {
+        uploadVideo(file, folder, zoneEl, opts).then(resolve);
+      }
+
+      const initialMeta = '0 / ' + formatBytes(file.size);
+      renderZoneProgress(zoneEl, {
+        phase: 'uploading',
+        name: file.name,
+        pct: 2,
+        pctText: '0%',
+        meta: initialMeta,
+        onCancel: cancelUpload
+      });
+      if (!opts.quiet) {
+        setEditorStatus(isImage ? '⏳ Photo upload ho raha hai… 0%' : '⏳ Video upload ho raha hai… 0%');
+        syncGlobalUploadBar({
+          phase: 'uploading',
+          label: file.name,
+          pct: 2,
+          pctText: '0%',
+          meta: initialMeta
+        });
+      }
+
+      xhr.open('POST', endpoint, true);
+      xhr.setRequestHeader('apikey', CFG.SUPABASE_PUBLISHABLE_KEY);
+      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+      xhr.setRequestHeader('Content-Type', file.type || (isImage ? 'image/jpeg' : 'video/mp4'));
+      xhr.setRequestHeader('cache-control', '3600');
+      xhr.setRequestHeader('x-upsert', 'false');
+
+      xhr.upload.addEventListener('progress', function (ev) {
+        if (!ev.lengthComputable) return;
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        const elapsed = Math.max(0.25, (performance.now() - startedAt) / 1000);
+        const instantSpeed = ev.loaded / elapsed;
+        lastSpeed = lastSpeed ? lastSpeed * 0.65 + instantSpeed * 0.35 : instantSpeed;
+        const remainingBytes = Math.max(0, ev.total - ev.loaded);
+        const eta = lastSpeed > 0 ? formatEta(remainingBytes / lastSpeed) : '';
+        const speedTxt = formatBytes(lastSpeed) + '/s';
+        const metaTxt = formatBytes(ev.loaded) + ' / ' + formatBytes(ev.total) +
+          ' · ' + speedTxt + (eta ? ' · ' + eta : '');
+
+        if (zoneEl) {
+          const pctEl = zoneEl.querySelector('.up-pct');
+          const fillEl = zoneEl.querySelector('.up-fill');
+          const metaEl = zoneEl.querySelector('.up-meta-text');
+          if (pctEl) pctEl.textContent = pct + '%';
+          if (fillEl) fillEl.style.width = pct + '%';
+          if (metaEl) metaEl.textContent = metaTxt;
+        }
+        if (!opts.quiet) {
+          syncGlobalUploadBar({
+            phase: 'uploading',
+            label: file.name,
+            pct: pct,
+            pctText: pct + '%',
+            meta: metaTxt
+          });
+          setEditorStatus((isImage ? '⏳ Photo' : '⏳ Video') + ' uploading… ' + pct + '%');
+        }
+      });
+
+      function finishCleanup() {
+        activeUploads = Math.max(0, activeUploads - 1);
+        if (!opts.quiet && activeUploads === 0) currentCancelFn = null;
+        syncSaveBtnDuringUpload();
+      }
+
+      xhr.addEventListener('load', function () {
+        finishCleanup();
+        if (xhr.status >= 200 && xhr.status < 300) {
+          const pub = db.storage.from(BUCKET).getPublicUrl(path);
+          const publicUrl = (pub.data && pub.data.publicUrl) ||
+            (baseUrl + '/storage/v1/object/public/' + BUCKET + '/' + encodedPath);
+          renderZoneProgress(zoneEl, {
+            phase: 'done',
+            name: file.name,
+            pct: 100,
+            pctText: '100% ✓',
+            meta: formatBytes(file.size) + ' uploaded · Neeche Save dabao'
+          });
+          if (!opts.quiet) {
+            syncGlobalUploadBar({
+              phase: 'done',
+              label: 'Uploaded: ' + file.name,
+              pct: 100,
+              pctText: '100%',
+              meta: formatBytes(file.size) + ' complete'
+            });
+            setTimeout(function () {
+              if (activeUploads === 0) syncGlobalUploadBar(null);
+            }, 3500);
+          }
+          if (typeof opts.onSuccess === 'function') opts.onSuccess(publicUrl);
+          resolve(publicUrl);
+        } else {
+          let errMsg = 'HTTP ' + xhr.status;
+          try {
+            const parsed = JSON.parse(xhr.responseText || '{}');
+            if (parsed.message || parsed.error) errMsg = parsed.message || parsed.error;
+          } catch (_e) {}
+          if (xhr.status === 413) errMsg = 'File 50 MB se badi hai — compress karo.';
+          if (xhr.status === 401 || xhr.status === 403) errMsg += ' (SQL RLS / session check karo)';
+          renderZoneProgress(zoneEl, {
+            phase: 'error',
+            name: file.name,
+            pct: 100,
+            pctText: 'FAIL',
+            meta: errMsg,
+            onRetry: retryUpload
+          });
+          if (!opts.quiet) {
+            setEditorStatus('❌ Upload fail: ' + errMsg, true);
+            syncGlobalUploadBar({
+              phase: 'error',
+              label: 'Upload failed: ' + file.name,
+              pct: 100,
+              pctText: 'FAIL',
+              meta: errMsg
+            });
+          }
+          resolve('');
+        }
+      });
+
+      xhr.addEventListener('error', function () {
+        finishCleanup();
+        const errMsg = 'Network error — internet check karke Retry dabao.';
+        renderZoneProgress(zoneEl, {
+          phase: 'error',
+          name: file.name,
+          pct: 100,
+          pctText: 'ERROR',
+          meta: errMsg,
+          onRetry: retryUpload
+        });
+        if (!opts.quiet) {
+          setEditorStatus('❌ ' + errMsg, true);
+          syncGlobalUploadBar({
+            phase: 'error',
+            label: 'Network error',
+            pct: 100,
+            pctText: 'ERROR',
+            meta: errMsg
+          });
+        }
+        resolve('');
+      });
+
+      xhr.addEventListener('abort', function () {
+        finishCleanup();
+        renderZoneProgress(zoneEl, {
+          phase: 'error',
+          name: file.name,
+          pct: 0,
+          pctText: 'CANCELLED',
+          meta: 'Upload cancel kar diya',
+          onRetry: retryUpload
+        });
+        if (!opts.quiet) {
+          setEditorStatus('Upload cancel kar diya.', true);
+          syncGlobalUploadBar(null);
+        }
+        resolve('');
+      });
+
+      xhr.send(file);
     });
-    if (up.error) {
-      setEditorStatus('❌ Upload fail: ' + up.error.message, true);
-      return '';
-    }
-    const pub = db.storage.from(BUCKET).getPublicUrl(path);
-    return (pub.data && pub.data.publicUrl) || '';
   }
 
   function refreshEditBtn() {
@@ -1619,25 +2113,114 @@
     setEditorStatus('Nayi service add ho gayi — Save dabana mat bhoolna.');
   });
 
-  document.getElementById('e_heroFile').addEventListener('change', async function (ev) {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    const url = await uploadVideo(file, 'background');
-    if (url) {
-      document.getElementById('e_heroVideo').value = url;
-      syncHeroPreview();
-      setEditorStatus('✅ Background video upload ho gaya! Ab Save dabao, sab ko turant dikhega.');
-    }
+  const heroDrop = document.getElementById('e_heroDrop');
+  const heroPosterDrop = document.getElementById('e_heroPosterDrop');
+  const quickUploadDrop = document.getElementById('quickUploadDrop');
+
+  document.getElementById('gubCancelBtn').addEventListener('click', function () {
+    if (typeof currentCancelFn === 'function') currentCancelFn();
   });
 
-  document.getElementById('e_heroPosterFile').addEventListener('change', async function (ev) {
-    const file = ev.target.files && ev.target.files[0];
+  bindDropzone(heroDrop, async function (files) {
+    const file = files[0];
     if (!file) return;
-    const url = await uploadVideo(file, 'posters');
-    if (url) {
-      document.getElementById('e_heroPoster').value = url;
-      syncHeroPreview();
-      setEditorStatus('✅ Background cover photo upload ho gaya! Ab Save dabao.');
+    if (!/^video\//.test(file.type || '') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name || '')) {
+      setEditorStatus('⚠️ Sirf video file choose karo (MP4, WebM, MOV).', true);
+      return;
+    }
+    const localUrl = URL.createObjectURL(file);
+    const pv = document.getElementById('e_heroPreview');
+    if (pv) {
+      pv.src = localUrl;
+      pv.hidden = false;
+    }
+    await uploadVideo(file, 'background', heroDrop, {
+      onSuccess: function (url) {
+        document.getElementById('e_heroVideo').value = url;
+        syncHeroPreview();
+        setEditorStatus('✅ Background video 100% upload ho gaya! Ab Save dabao, sab ko turant dikhega.');
+      }
+    });
+    setTimeout(function () { URL.revokeObjectURL(localUrl); }, 2000);
+  });
+
+  bindDropzone(heroPosterDrop, async function (files) {
+    const file = files[0];
+    if (!file) return;
+    await uploadVideo(file, 'posters', heroPosterDrop, {
+      onSuccess: function (url) {
+        document.getElementById('e_heroPoster').value = url;
+        syncHeroPreview();
+        setEditorStatus('✅ Background cover photo 100% upload ho gaya! Ab Save dabao.');
+      }
+    });
+  });
+
+  bindDropzone(quickUploadDrop, async function (files) {
+    const list = Array.prototype.slice.call(files).filter(function (f) {
+      return /^video\//.test(f.type || '') || /\.(mp4|mov|webm|m4v|mkv)$/i.test(f.name || '');
+    });
+    if (!list.length) {
+      setEditorStatus('⚠️ Sirf video files choose karo (MP4, WebM, MOV).', true);
+      return;
+    }
+    const box = document.getElementById('worksEditor');
+    let okCount = 0;
+    for (let idx = 0; idx < list.length; idx++) {
+      const file = list[idx];
+      const card = workEditorCard(
+        {
+          title: filenameToTitle(file.name),
+          caption: '',
+          video: '',
+          poster: '',
+          vertical: false
+        },
+        0
+      );
+      if (box.firstChild) box.insertBefore(card, box.firstChild);
+      else box.appendChild(card);
+      renumberWorkCards();
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      if (list.length > 1) {
+        renderZoneProgress(quickUploadDrop, {
+          phase: 'uploading',
+          name: 'Queue (' + (idx + 1) + '/' + list.length + '): ' + file.name,
+          pct: Math.round((idx / list.length) * 100),
+          pctText: (idx + 1) + '/' + list.length,
+          meta: 'Neeche card me live % chal raha hai…'
+        });
+      }
+      if (typeof card._uploadVideoFile === 'function') {
+        const ok = await card._uploadVideoFile(file);
+        if (ok) okCount += 1;
+      }
+    }
+    if (okCount === list.length) {
+      renderZoneProgress(quickUploadDrop, {
+        phase: 'done',
+        name: list.length > 1 ? list.length + ' videos upload complete!' : list[0].name,
+        pct: 100,
+        pctText: '100% ✓',
+        meta: 'Neeche card ready hai — Save dabao!'
+      });
+    } else if (okCount > 0) {
+      renderZoneProgress(quickUploadDrop, {
+        phase: 'error',
+        name: okCount + ' / ' + list.length + ' videos uploaded',
+        pct: Math.round((okCount / list.length) * 100),
+        pctText: Math.round((okCount / list.length) * 100) + '%',
+        meta: 'Kuch uploads fail/cancel hue — neeche Retry dabao'
+      });
+    } else {
+      renderZoneProgress(quickUploadDrop, {
+        phase: 'error',
+        name: list[0].name,
+        pct: 0,
+        pctText: 'RETRY',
+        meta: 'Upload complete nahi hua — neeche card me Retry dabao'
+      });
     }
   });
 

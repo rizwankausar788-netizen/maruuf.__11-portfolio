@@ -516,19 +516,37 @@
 
         <div class="editor-divider"></div>
 
-        <label for="e_heroVideo">🎥 Background Video Link / Path</label>
-        <input type="text" id="e_heroVideo" placeholder="videos/hero.mp4">
-
-        <label for="e_heroFile">Naya Background Video Upload karo</label>
-        <input type="file" id="e_heroFile" accept="video/*">
-        <p class="hint">Upload hote hi upar link apne aap fill ho jayega. Free plan limit 50 MB (10–20 MB best rahega).</p>
+        <label>🎥 Background Video</label>
+        <div class="upload-zone" id="e_heroDrop" data-accept="video">
+          <input type="file" id="e_heroFile" accept="video/*" class="upload-input-hidden">
+          <div class="upload-zone-body">
+            <span class="upload-icon" aria-hidden="true">⬆️</span>
+            <strong>Background video choose karo ya yahan chhodo</strong>
+            <span class="upload-sub">MP4 / WebM / MOV &middot; Max 50 MB (10–20 MB fast load)</span>
+          </div>
+          <div class="upload-progress-box" hidden></div>
+        </div>
+        <details class="manual-link-details">
+          <summary>Ya manual video link / path paste karo</summary>
+          <input type="text" id="e_heroVideo" placeholder="videos/hero.mp4">
+        </details>
 
         <video id="e_heroPreview" class="hero-edit-preview" muted loop playsinline controls preload="metadata"></video>
 
-        <label for="e_heroPoster">Background Cover Photo (Optional)</label>
-        <input type="text" id="e_heroPoster" placeholder="images/hero-poster.jpg">
-        <label for="e_heroPosterFile">Cover Photo Upload karo</label>
-        <input type="file" id="e_heroPosterFile" accept="image/*">
+        <label>🖼️ Background Cover Photo (Optional)</label>
+        <div class="upload-zone upload-zone-compact" id="e_heroPosterDrop" data-accept="image">
+          <input type="file" id="e_heroPosterFile" accept="image/*" class="upload-input-hidden">
+          <div class="upload-zone-body">
+            <span class="upload-icon" aria-hidden="true">🖼️</span>
+            <strong>Cover photo choose karo ya drop karo</strong>
+            <span class="upload-sub">JPG / PNG / WebP</span>
+          </div>
+          <div class="upload-progress-box" hidden></div>
+        </div>
+        <details class="manual-link-details">
+          <summary>Ya manual photo link / path paste karo</summary>
+          <input type="text" id="e_heroPoster" placeholder="images/hero-poster.jpg">
+        </details>
 
         <div class="editor-divider"></div>
 
@@ -539,6 +557,19 @@
 
       <!-- Tab 2: Videos & Reels -->
       <div class="editor-panel" data-panel="works" hidden>
+        <label>⚡ Quick Add — Direct Video / Reel Upload</label>
+        <div class="upload-zone upload-zone-hero" id="quickUploadDrop" data-accept="video">
+          <input type="file" id="quickUploadFile" accept="video/*" multiple class="upload-input-hidden">
+          <div class="upload-zone-body">
+            <span class="upload-icon" aria-hidden="true">🎬</span>
+            <strong>1-Tap Video / Reel Upload karo</strong>
+            <span class="upload-sub">File choose ya drag karo — 9:16 reel, title &amp; cover auto-detect honge!</span>
+          </div>
+          <div class="upload-progress-box" hidden></div>
+        </div>
+
+        <div class="editor-divider"></div>
+
         <label for="e_workTitle">Work Section Title</label>
         <input type="text" id="e_workTitle" placeholder="Selected Work">
 
@@ -548,11 +579,11 @@
         <div class="editor-divider"></div>
 
         <label>🎞️ Videos &amp; Reels List</label>
-        <p class="hint">Naya reel ya video add karo, cover photo upload karo, ↑ ↓ se order badlo, phir neeche Save dabao.</p>
+        <p class="hint">↑ ↓ se order badlo, title/caption edit karo, phir neeche Save dabao.</p>
         <div id="worksEditor"></div>
 
         <div class="editor-actions" style="margin-top:16px; margin-bottom:8px;">
-          <button id="addWorkBtn" type="button">➕ Naya video / reel add karo</button>
+          <button id="addWorkBtn" type="button" class="secondary">➕ Khaali card add karo (link se dalne ke liye)</button>
         </div>
       </div>
 
@@ -644,6 +675,17 @@
     </div>
 
     <div class="editor-footer">
+      <div class="global-upload-bar" id="globalUploadBar" hidden>
+        <div class="gub-top">
+          <span class="gub-label" id="gubLabel">Uploading…</span>
+          <span class="gub-pct" id="gubPct">0%</span>
+        </div>
+        <div class="up-track"><div class="up-fill" id="gubFill"></div></div>
+        <div class="gub-meta">
+          <span id="gubMeta">0 / 0 MB</span>
+          <button type="button" class="up-cancel-btn" id="gubCancelBtn">✕ Cancel</button>
+        </div>
+      </div>
       <p id="editorStatus" role="status" aria-live="polite"></p>
       <button id="saveBtn" type="button" class="editor-save-btn">💾 Save karo — sab ko turant dikhega</button>
     </div>
